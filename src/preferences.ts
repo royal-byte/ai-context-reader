@@ -15,13 +15,14 @@ export type ReaderPreferences = {
   siteMode: 'all' | 'allowlist';
   allowedSites: string[];
   blockedSites: string[];
+  theme: 'auto' | 'light' | 'dark';
 };
 export const PREFERENCES_KEY = 'reader-preferences';
 export const DEFAULT_PREFERENCES: ReaderPreferences = {
   uiLanguage: 'zh-CN', explanationLanguage: 'zh-CN', trigger: 'quick', englishOnly: true, popupSize: 'medium',
   shortcut: 'off', saveQueryHistory: false, saveReadingProgress: true, highlightSavedWords: true,
   reviewNewPerDay: 20, reviewDuePerDay: 100,
-  siteMode: 'all', allowedSites: [], blockedSites: []
+  siteMode: 'all', allowedSites: [], blockedSites: [], theme: 'auto'
 };
 export const uiText = (language: ReaderPreferences['uiLanguage']) => (zh: string, en: string) => language === 'en' ? en : zh;
 
@@ -55,8 +56,8 @@ function safeSiteList(value: unknown): string[] {
 export function normalizePreferences(value: unknown): ReaderPreferences {
   const input = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const result = { ...DEFAULT_PREFERENCES };
-  for (const key of ['uiLanguage', 'explanationLanguage', 'trigger', 'popupSize', 'shortcut', 'siteMode'] as const) {
-    const choices: Record<typeof key, readonly string[]> = { uiLanguage: ['zh-CN', 'en'], explanationLanguage: ['zh-CN', 'en'], trigger: ['quick', 'confirm'], popupSize: ['compact', 'medium', 'large'], shortcut: ['off', 'alt-shift-e', 'alt-shift-x'], siteMode: ['all', 'allowlist'] };
+  for (const key of ['uiLanguage', 'explanationLanguage', 'trigger', 'popupSize', 'shortcut', 'siteMode', 'theme'] as const) {
+    const choices: Record<typeof key, readonly string[]> = { uiLanguage: ['zh-CN', 'en'], explanationLanguage: ['zh-CN', 'en'], trigger: ['quick', 'confirm'], popupSize: ['compact', 'medium', 'large'], shortcut: ['off', 'alt-shift-e', 'alt-shift-x'], siteMode: ['all', 'allowlist'], theme: ['auto', 'light', 'dark'] };
     if (typeof input[key] === 'string' && choices[key].includes(input[key] as string)) Object.assign(result, { [key]: input[key] });
   }
   for (const key of ['saveQueryHistory', 'saveReadingProgress', 'englishOnly', 'highlightSavedWords'] as const) if (typeof input[key] === 'boolean') result[key] = input[key];

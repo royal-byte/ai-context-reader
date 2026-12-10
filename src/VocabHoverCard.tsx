@@ -8,6 +8,7 @@ type Props = {
   entry: VocabHighlightEntry;
   rect: VocabHoverRect;
   language?: ReaderPreferences['uiLanguage'];
+  theme?: ReaderPreferences['theme'];
   t?: (zh: string, en: string) => string;
   onReview: (rating: 'good' | 'again') => void | Promise<unknown>;
   onExplainHere: () => void;
@@ -19,7 +20,7 @@ type Props = {
 const CARD_WIDTH = 280;
 const CARD_ESTIMATED_HEIGHT = 190;
 
-export function VocabHoverCard({ entry, rect, language = 'zh-CN', t: tProp, onReview, onExplainHere, onClose, onMouseEnter, onMouseLeave }: Props) {
+export function VocabHoverCard({ entry, rect, language = 'zh-CN', theme = 'auto', t: tProp, onReview, onExplainHere, onClose, onMouseEnter, onMouseLeave }: Props) {
   const t = tProp ?? uiText(language);
   const [reviewing, setReviewing] = useState(false);
   const [reviewed, setReviewed] = useState(false);
@@ -65,6 +66,7 @@ export function VocabHoverCard({ entry, rect, language = 'zh-CN', t: tProp, onRe
 
   return <aside
     className="acr-hover-card"
+    data-theme={theme}
     style={{ left, top }}
     role="dialog"
     aria-label={entry.word}

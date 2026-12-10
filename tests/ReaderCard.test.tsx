@@ -41,7 +41,6 @@ it.each([
   expect(markup).not.toContain('原句');
   expect(markup.replace(/<footer[\s\S]*?<\/footer>/, '')).not.toMatch(/单词|短语|句子|段落/);
   expect(markup).toContain('aria-label="解释语言 / Explanation language"');
-  expect(markup).toContain('支持单词、短语、句子和段落，自动分类保存。');
   expect(markup).toContain(text.endsWith('.') ? '保存为摘录' : '保存到生词库');
   if (text.endsWith('.')) expect(markup).not.toContain(text);
 });
@@ -65,7 +64,7 @@ it('uses one example placeholder for the optional note', () => {
   expect(markup).not.toContain('我原来以为');
 });
 
-it('renders standard senses first and context meaning afterwards', () => {
+it('renders context meaning first and standard senses afterwards', () => {
   state.values = [{ mode: 'word', definition: '纪录', translation: '纪录', explanation: '这里指最佳成绩', examples: [], partOfSpeech: 'n.', sentenceTranslation: '这支队伍创下了新纪录。' }, false, false, '', '', 0, 'new', false, false, {
     word: 'record', phonetic: '/ˈrekərd/', translation: 'n. 纪录, 唱片; v. 记录, 录制', partOfSpeech: 'n. / v.',
     senses: [{ pos: 'n.', definition: '纪录；唱片', phonetic: '/ˈrekərd/' }, { pos: 'v.', definition: '记录；录制', phonetic: '/rɪˈkɔːrd/' }]
@@ -78,7 +77,7 @@ it('renders standard senses first and context meaning afterwards', () => {
   expect(markup).toContain('n.</span> <span class="acr-sense-definition">纪录');
   expect(markup).toContain('<span class="acr-pos">n. </span>纪录');
   expect(markup).not.toContain('n. ·');
-  expect(markup.indexOf('标准释义')).toBeLessThan(markup.indexOf('语境义'));
+  expect(markup.indexOf('语境义')).toBeLessThan(markup.indexOf('标准释义'));
 });
 
 it('merges an exactly identical contextual and standard gloss', () => {

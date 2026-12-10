@@ -61,6 +61,7 @@ export function SettingsForm({ onSaved, onCancel }: { onSaved: (preferences: Rea
       <section className="settings-group"><h3>{t('基础', 'Basics')}</h3>
         <div className="settings-columns"><label>{t('界面语言', 'Interface language')}<select value={preferences.uiLanguage} onChange={(event) => setPreferences({ ...preferences, uiLanguage: event.target.value as 'zh-CN' | 'en' })}><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
         <label>{t('解释语言', 'Explanation language')}<select value={preferences.explanationLanguage} onChange={(event) => setPreferences({ ...preferences, explanationLanguage: event.target.value as 'zh-CN' | 'en' })}><option value="zh-CN">简体中文</option><option value="en">English</option></select></label></div>
+        <label>{t('主题外观', 'Appearance')}<select value={preferences.theme} onChange={(event) => setPreferences({ ...preferences, theme: event.target.value as 'auto' | 'light' | 'dark' })}><option value="auto">{t('跟随系统', 'System')}</option><option value="light">{t('浅色', 'Light')}</option><option value="dark">{t('深色', 'Dark')}</option></select></label>
         <p className="hint">{t('English 模式使用离线英英词典释义，AI 提供语境义和英文改写；中文模式使用离线英汉词典。未配置密钥时仍可查看离线单词释义。', 'English mode uses offline ECDICT English definitions and AI for in-context meaning and plain-English paraphrases. Chinese mode uses the offline Chinese dictionary. Word definitions work without an API key.')}</p>
       </section>
       <section className="settings-group"><h3>{t('阅读', 'Reading')}</h3>

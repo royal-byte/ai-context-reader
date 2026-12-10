@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { dismissCardOnOutsidePress } from './card-dismiss';
 import { inferReadingMode, minimalContext, sourceSentence } from './reading';
-import { DEFAULT_PREFERENCES, uiText, type ReaderPreferences } from './preferences';
+import { DEFAULT_PREFERENCES, isEditableTarget, uiText, type ReaderPreferences } from './preferences';
 import type { Explanation, ReaderItem, ContextPacket, ExplanationLanguage, PdfAnchor } from './types';
 import { formatPartOfSpeech, type FavoriteState } from './library';
 import { keepServiceWorkerAlive } from './keepalive';
@@ -62,10 +62,18 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
   const [followupAnswer, setFollowupAnswer] = useState('');
   const [followupLoading, setFollowupLoading] = useState(false);
   const [followupError, setFollowupError] = useState('');
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [noteOpen, setNoteOpen] = useState<boolean | null>(null);
+  const [followupCopied, setFollowupCopied] = useState(false);
   const requestSeq = useRef(0);
   const fetchedLemma = useRef<string | undefined>(undefined);
   const followupPort = useRef<chrome.runtime.Port | undefined>(undefined);
   const followupSeq = useRef(0);
+  const speakTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dragCleanup = useRef<(() => void) | undefined>(undefined);
   const abortFollowup = () => {
     followupSeq.current += 1;
     try { followupPort.current?.disconnect(); } catch { /* Port already gone. */ }
@@ -133,7 +141,7 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
     const controller = new AbortController();
     const requestId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
     const stopKeepAlive = keepServiceWorkerAlive();
-    setLoading(true); setStreaming(undefined); setResult(undefined); setError(''); setCached(false); setSaved(''); setExisting('new'); setNote(''); setLastSavedNote(''); setNoteStatus(''); setModelAvailable(true); setSaving(false); setNoteSaving(false);
+    setLoading(true); setStreaming(undefined); setResult(undefined); setError(''); setCached(false); setSaved(''); setExisting('new'); setNote(''); setLastSavedNote(''); setNoteStatus(''); setNoteOpen(null); setFollowupCopied(false); setModelAvailable(true); setSaving(false); setNoteSaving(false);
     const payload = { type: 'analyze', text: expressionSelection || text, context: minimalContext(text, context), packet, sourceUrl, sourceTitle, documentId, pageNumber, mode: language === 'en' ? 'auto' : expressionPolicy === 'expression' ? 'phrase' : requestedMode, explanationLanguage: language, expressionPolicy, requestId };
     let port: chrome.runtime.Port | undefined;
     const applyResponse = (response: any) => {
@@ -221,9 +229,18 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
     setFollowupAnswer('');
     setFollowupError('');
     setFollowupLoading(false);
+    setFollowupCopied(false);
   }, [text, language]);
 
   useEffect(() => abortFollowup, []);
+
+  useEffect(() => { setDragOffset(null); }, [text]);
+
+  useEffect(() => () => {
+    if (speakTimer.current) clearTimeout(speakTimer.current);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    dragCleanup.current?.();
+  }, []);
 
   const itemPayload = (): Omit<ReaderItem, 'uniqueKey' | 'createdAt'> => ({
     ...result!,
@@ -288,7 +305,7 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
     };
     abortFollowup();
     const seq = followupSeq.current;
-    setFollowupLoading(true); setFollowupError(''); setFollowupAnswer('');
+    setFollowupLoading(true); setFollowupError(''); setFollowupAnswer(''); setFollowupCopied(false);
     const failureText = t('问 AI 失败，请重试。', 'Could not ask AI. Please retry.');
     const sendViaMessage = async () => {
       try {
@@ -338,24 +355,79 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
     }
     if (!usedPort) await sendViaMessage();
   };
+  const handleSpeak = () => {
+    speakEnglish(headword);
+    setSpeaking(true);
+    if (speakTimer.current) clearTimeout(speakTimer.current);
+    speakTimer.current = setTimeout(() => setSpeaking(false), 700);
+  };
+  const copyFollowupAnswer = () => {
+    const write = navigator.clipboard?.writeText(followupAnswer);
+    if (!write) return;
+    void write.then(() => {
+      setFollowupCopied(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setFollowupCopied(false), 1800);
+    }).catch(() => { /* Clipboard unavailable. */ });
+  };
+  const handleCardKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') { close(); return; }
+    if (isEditableTarget(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 's' || event.key === 'S') {
+      if (readyResult && !saving && !saved && !checking && existing !== 'duplicate') { event.preventDefault(); void save(); }
+      return;
+    }
+    if (event.key === 'a' || event.key === 'A') {
+      if (shortSelection && (result || local)) { event.preventDefault(); handleSpeak(); }
+    }
+  };
+  const handleHeaderPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (presentation !== 'popup') return;
+    if (event.button !== 0) return;
+    if ((event.target as Element).closest('button, input, textarea, a')) return;
+    const element = card.current;
+    if (!element) return;
+    event.preventDefault();
+    const rect = element.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const move = (moveEvent: PointerEvent) => {
+      const left = Math.max(12, Math.min(rect.left + moveEvent.clientX - startX, window.innerWidth - rect.width - 12));
+      const top = Math.max(12, Math.min(rect.top + moveEvent.clientY - startY, window.innerHeight - 60));
+      setDragOffset({ x: left, y: top });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setIsDragging(false);
+      if (dragCleanup.current === up) dragCleanup.current = undefined;
+    };
+    dragCleanup.current = up;
+    setIsDragging(true);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
   const size = { compact: { width: 320, height: 480 }, medium: { width: 380, height: 560 }, large: { width: 460, height: 640 } }[preferences.popupSize];
   const spaceBelow = anchor ? innerHeight - anchor.bottom - 24 : 0;
   const spaceAbove = anchor ? (anchor.top ?? anchor.bottom) - 24 : 0;
   const placeBelow = spaceBelow >= Math.min(size.height, 260) || spaceBelow >= spaceAbove;
   const position = anchor ? { width: size.width, left: Math.max(12, Math.min(anchor.left, innerWidth - size.width - 24)), ...(placeBelow ? { top: Math.max(12, anchor.bottom + 12), maxHeight: Math.max(180, Math.min(size.height, innerHeight - (anchor.bottom + 12) - 12)) } : { bottom: Math.max(12, innerHeight - (anchor.top ?? anchor.bottom) + 12), maxHeight: Math.max(180, Math.min(size.height, (anchor.top ?? anchor.bottom) - 24)) }) } : { width: size.width, maxHeight: `min(${size.height}px, calc(100dvh - 24px))`, right: 16, bottom: 16 };
+  const popupPosition = dragOffset ? { ...position, left: dragOffset.x, top: dragOffset.y, right: 'auto' as const, bottom: 'auto' as const } : position;
 
-  return <aside ref={card} className={`acr-card${presentation === 'panel' ? ' acr-panel' : ''}`} lang={preferences.uiLanguage} style={presentation === 'popup' ? position : undefined} role={presentation === 'popup' ? 'dialog' : 'region'} aria-label={t('上下文阅读助手', 'Context reader')} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
-    <header className="acr-header"><div><div className="acr-title-row"><h2>{shortSelection ? headword : t('阅读助手', 'Reading assistant')}</h2>{shortSelection && (result || local) && <button type="button" className="acr-speak" onClick={() => speakEnglish(headword)} aria-label={t('朗读', 'Read aloud')} title={t('朗读', 'Read aloud')}>🔊</button>}</div>{formNote && <p className="acr-phonetic">{formNote}</p>}{mode === 'word' && phonetic && <p className="acr-phonetic" aria-label={t('美式音标', 'American pronunciation')}><span className="acr-phonetic-label">{t('美', 'US')}</span> <span lang="en-US">{phonetic}</span></p>}{expression && <p className="acr-expression-meta">{expression.type.replaceAll('_', ' ')} · {t('选中', 'selected')} “{expression.selectedText}”</p>}</div><div className="acr-language" role="group" aria-label="解释语言 / Explanation language">{(['zh-CN', 'en'] as const).map((value) => <button key={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{value === 'en' ? 'EN' : '中'}</button>)}</div><button className="acr-close" onClick={close} aria-label={t('关闭', 'Close')}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.5 1.5 12.5 12.5M12.5 1.5 1.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg></button></header>
+  return <aside ref={card} className={`acr-card${presentation === 'panel' ? ' acr-panel' : ''}${isDragging ? ' is-dragging' : ''}`} data-theme={preferences.theme} lang={preferences.uiLanguage} style={presentation === 'popup' ? popupPosition : undefined} role={presentation === 'popup' ? 'dialog' : 'region'} aria-label={t('上下文阅读助手', 'Context reader')} onKeyDown={handleCardKeyDown}>
+    <header className="acr-header" onPointerDown={handleHeaderPointerDown}><div><div className="acr-title-row"><h2>{shortSelection ? headword : t('阅读助手', 'Reading assistant')}</h2>{shortSelection && (result || local) && <button type="button" className={`acr-speak${speaking ? ' is-speaking' : ''}`} onClick={handleSpeak} aria-label={t('朗读', 'Read aloud')} title={t('朗读', 'Read aloud')}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.25 5.5v3h2L7.5 11V3L4.25 5.5h-2Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /><path d="M9.4 5.35a2.9 2.9 0 0 1 0 3.3M11.05 3.8a5.1 5.1 0 0 1 0 6.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}</div>{formNote && <p className="acr-phonetic">{formNote}</p>}{mode === 'word' && phonetic && <p className="acr-phonetic" aria-label={t('美式音标', 'American pronunciation')}><span className="acr-phonetic-label">{t('美', 'US')}</span> <span lang="en-US">{phonetic}</span></p>}{expression && <p className="acr-expression-meta">{expression.type.replaceAll('_', ' ')} · {t('选中', 'selected')} “{expression.selectedText}”</p>}</div><div className="acr-language" role="group" aria-label="解释语言 / Explanation language">{(['zh-CN', 'en'] as const).map((value) => <button key={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{value === 'en' ? 'EN' : '中'}</button>)}</div><button className="acr-close" onClick={close} aria-label={t('关闭', 'Close')}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.5 1.5 12.5 12.5M12.5 1.5 1.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg></button></header>
     <div className="acr-body" aria-busy={loading}>
       {result?.register === 'demo' && <p className="acr-demo">{t('演示内容 · 配置 API 后获取真实解释', 'Demo · Connect an API for real explanations')}</p>}
       {cached && !loading && <p className="acr-cache">{t('来自本机缓存 · 未重复请求模型', 'From local cache · no new model request')}</p>}
       {loading && <p className="acr-loading" role="status">{streaming ? t('正在生成…', 'Generating…') : t('正在结合上下文理解…', 'Understanding selection…')}</p>}
       {!loading && !modelAvailable && <section className="acr-model-needed"><p>{localDefinition ? t('连接模型后可查看语境义和改写。', 'Connect a model to see the meaning in this sentence.') : t('连接模型以获取语境解释。', 'English mode needs a model for context and paraphrase.')}</p><button onClick={() => { void chrome.runtime.sendMessage({ type: 'open-settings' }); }}>{t('添加 API 密钥', 'Add API key')}</button>{language === 'en' && <button onClick={() => setLanguage('zh-CN')}>Switch to Chinese</button>}</section>}
       {error && <div className="acr-error" role="alert">{!loading && !result ? <><p>{t('AI 解释暂时不可用，请重试。', 'AI explanation is temporarily unavailable. Please retry.')}</p><details><summary>{t('查看原因', 'Show details')}</summary><p>{error}</p></details><button onClick={() => setRetry((n) => n + 1)}>{t('重试', 'Retry')}</button></> : <p>{error}</p>}</div>}
+      {result && !loading && shortSelection && result.translation && <section className="acr-translation acr-context-meaning"><h3>{exactMatch ? t('语境义 / 标准释义', 'In context / Definition') : t('语境义', 'In context')} <span className="acr-ai">AI</span></h3><p>{mode === 'word' && partOfSpeech && <span className="acr-pos">{formatPartOfSpeech(partOfSpeech)} </span>}{result.translation}</p></section>}
       {mode === 'word' && visibleGroups.length > 0 && <section className="acr-standard acr-common"><h3>{t('标准释义', 'Definition')} <span className="acr-source">{t('词典', 'Dictionary')}</span></h3><SenseList groups={visibleGroups} /></section>}
       {result && !loading && mode === 'word' && !localSenses.length && !exactMatch && <section className="acr-standard acr-common"><h3>{t('标准释义', 'Definition')} <span className="acr-source">AI</span></h3><p>{mode === 'word' && partOfSpeech && <span className="acr-pos">{formatPartOfSpeech(partOfSpeech)} </span>}{standardDefinition}</p></section>}
       {result && !loading && mode === 'phrase' && !exactMatch && <section className="acr-standard"><h3>{t('标准释义', 'Definition')}</h3><p>{result.definition}</p></section>}
-      {result && !loading && shortSelection && result.translation && <section className="acr-translation acr-context-meaning"><h3>{exactMatch ? t('语境义 / 标准释义', 'In context / Definition') : t('语境义', 'In context')} <span className="acr-ai">AI</span></h3><p>{mode === 'word' && partOfSpeech && <span className="acr-pos">{formatPartOfSpeech(partOfSpeech)} </span>}{result.translation}</p></section>}
       {result && !loading && mode === 'sentence' && <section className="acr-standard"><h3>{t('自然翻译', 'In Other Words')}</h3><p>{result.translation}</p></section>}
       {result && !loading && mode === 'paragraph' && <section className="acr-standard"><h3>{t('内容摘要', 'The Short Version')}</h3><p>{language === 'en' ? result.translation : result.definition}</p></section>}
       {loading && streaming && (streamingMode === 'word' || streamingMode === 'phrase') && streaming.translation && <section className="acr-translation acr-context-meaning"><h3>{t('语境义', 'In context')} <span className="acr-ai">AI</span><span className="acr-streaming-dot" aria-hidden="true" /></h3><p>{streaming.translation}</p></section>}
@@ -384,14 +456,14 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
         <div className="acr-followup-row"><input value={followupInput} maxLength={200} onChange={(event) => setFollowupInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void askFollowup(followupInput); } }} placeholder={t('还有疑问？直接问 AI…', 'Still unsure? Ask AI…')} aria-label={t('还有疑问？直接问 AI…', 'Still unsure? Ask AI…')} /><button type="button" className="acr-followup-send" disabled={followupLoading || !followupInput.trim()} onClick={() => { void askFollowup(followupInput); }}>{t('问一下', 'Ask')}</button></div>
         {followupLoading && <p className="acr-followup-status" role="status">{t('正在思考…', 'Thinking…')}</p>}
         {followupError && <p className="acr-followup-error" role="alert">{followupError}</p>}
-        {followupAnswer && <p className="acr-followup-answer">{followupAnswer}</p>}
+        {followupAnswer && <div className="acr-followup-answer-bar"><p className="acr-followup-answer">{followupAnswer}</p>{!followupLoading && <button type="button" className="acr-followup-copy" onClick={copyFollowupAnswer}>{followupCopied ? t('已复制', 'Copied') : t('复制', 'Copy')}</button>}</div>}
       </section>}
-      {result && !loading && <details className="acr-note-editor" open>
+      {result && !loading && <details className="acr-note-editor" open={noteOpen ?? Boolean(note)} onToggle={(event) => { const details = event.currentTarget; setNoteOpen(details.open); if (details.open) details.querySelector('textarea')?.focus(); }}>
         <summary>{t('我的笔记', 'My note')}{note && <span className="acr-note-mark">{t('已记录', 'Saved')}</span>}</summary>
         <textarea value={note} maxLength={2000} onChange={(event) => { setNote(event.target.value); setNoteStatus(''); }} onBlur={() => { void saveNote(); }} placeholder={t('我的例句：...', 'My example: …')} aria-label={t('我的笔记', 'My note')} />
         <div className="acr-note-actions"><span>{noteStatus === 'saved' ? t('笔记已保存', 'Note saved') : noteStatus === 'cleared' ? t('笔记已清空', 'Note cleared') : `${note.length} / 2000`}</span><span className="acr-note-auto">{noteSaving ? t('自动保存中…', 'Saving…') : t('输入后自动保存', 'Auto-saved')}</span></div>
       </details>}
     </div>
-    <footer className="acr-footer"><p className="acr-save-status" role="status">{saved === 'context-added' ? t('✓ 本次语境已保存', '✓ Context saved') : saved === 'duplicate' || existing === 'duplicate' ? t('此语境已保存', 'This context is already saved') : !saved && existing === 'context' ? t('已收藏，可新增本次语境', 'Already saved. Add this context.') : ''}</p><button className="acr-save" onClick={save} disabled={loading || !result || saving || checking || Boolean(saved) || existing === 'duplicate'}>{saving ? t('正在保存…', 'Saving…') : saved || existing === 'duplicate' ? saved === 'context-added' ? t('✓ 已保存本次语境', '✓ Context saved') : saved === 'duplicate' || existing === 'duplicate' ? t('✓ 此语境已保存', '✓ Context already saved') : shortSelection ? t('✓ 已保存到生词库', '✓ Saved to vocabulary') : t('✓ 已保存为摘录', '✓ Saved as excerpt') : <><span className="acr-save-icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2.25v7.5M2.25 6h7.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></span>{existing === 'context' ? t('保存本次语境', 'Save this context') : shortSelection ? t('保存到生词库', 'Save to vocabulary') : t('保存为摘录', 'Save as excerpt')}</>}</button><p className="acr-save-hint">{t('支持单词、短语、句子和段落，自动分类保存。', 'Words, phrases, sentences, and paragraphs are filed automatically.')}</p>{/^https?:/.test(sourceUrl) && <button className="acr-site-off" onClick={(event) => { if (!event.isTrusted) return; if (!window.confirm(t('在此站点停用阅读助手？可在设置中重新启用。', 'Disable the reader on this site? You can re-enable it in settings.'))) return; void chrome.runtime.sendMessage({ type: 'disable-site' }).then(() => close()).catch(() => setError(t('停用失败，请重试。', 'Could not disable this site. Please retry.'))); }}>{t('在此站点停用', 'Disable on this site')}</button>}</footer>
+    <footer className="acr-footer"><p className="acr-save-status" role="status">{saved === 'context-added' ? t('✓ 本次语境已保存', '✓ Context saved') : saved === 'duplicate' || existing === 'duplicate' ? t('此语境已保存', 'This context is already saved') : !saved && existing === 'context' ? t('已收藏，可新增本次语境', 'Already saved. Add this context.') : ''}</p><button className="acr-save" onClick={save} disabled={loading || !result || saving || checking || Boolean(saved) || existing === 'duplicate'}>{saving ? t('正在保存…', 'Saving…') : saved || existing === 'duplicate' ? saved === 'context-added' ? t('✓ 已保存本次语境', '✓ Context saved') : saved === 'duplicate' || existing === 'duplicate' ? t('✓ 此语境已保存', '✓ Context already saved') : shortSelection ? t('✓ 已保存到生词库', '✓ Saved to vocabulary') : t('✓ 已保存为摘录', '✓ Saved as excerpt') : <><span className="acr-save-icon" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2.25v7.5M2.25 6h7.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></span>{existing === 'context' ? t('保存本次语境', 'Save this context') : shortSelection ? t('保存到生词库', 'Save to vocabulary') : t('保存为摘录', 'Save as excerpt')}</>}</button>{/^https?:/.test(sourceUrl) && <button className="acr-site-off" onClick={(event) => { if (!event.isTrusted) return; if (!window.confirm(t('在此站点停用阅读助手？可在设置中重新启用。', 'Disable the reader on this site? You can re-enable it in settings.'))) return; void chrome.runtime.sendMessage({ type: 'disable-site' }).then(() => close()).catch(() => setError(t('停用失败，请重试。', 'Could not disable this site. Please retry.'))); }}>{t('在此站点停用', 'Disable on this site')}</button>}</footer>
   </aside>;
 }
