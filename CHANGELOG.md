@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0 — 2026-12-10
+
+- Stream contextual explanations incrementally over SSE through a dedicated background port, with seamless fallback for non-streaming servers and immediate cancellation when the card closes.
+- Add Living Vocabulary: subtle dotted-amber highlights for unmastered saved words across web pages via the CSS Custom Highlight API (zero DOM mutation), plus an instant 0 ms hover card with the saved meaning, personal note, source sentence, in-the-wild SM-2 review (我认出了 ✓), and 查当前语境.
+- Add 1-click Ask AI follow-ups inside the reading card (英文近义词 / 英文日常例句 quick chips plus a custom question input), anchored to the exact selection.
+- Prioritize contextual meaning first on the card, keeping local dictionary standard senses below it; keep selected-form fidelity and bilingual Chinese/English explanation switching.
+- Polish the card UI: SVG speaker button with contextual pronunciation, centered `+` save icon, draggable header, smarter popup placement around the selection, collapsible notes, and a refined dark-forest theme (Auto / Light / Dark).
+- Add the OpenCode Go provider preset alongside OpenAI, DeepSeek, GLM, OpenRouter and MiniMax; keys stay local, direct BYOK with no backend and no telemetry.
+- Validate with 387 automated tests, TypeScript checks and extension ZIP packaging. No database schema upgrade.
+
 ## 0.9.3 — 2026-10-25
 
 - Keep the original selected word form in the reading-card title and pronunciation button; show a different lemma as secondary text.
