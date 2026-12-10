@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 — 2026-12-10
+
+- Sync the PDF/EPUB side-panel theme with the Workbench light/night toggle instead of the OS color scheme.
+- Add full dark-mode support for the web Article Vocabulary drawer and toggle button, and fix dark-mode text contrast in Ask AI answers.
+- Raise Ask AI follow-up output token budget to 1024 (with thinking disabled on non-reasoning providers) to prevent mid-reply truncation.
+- Remove redundant sentence translations from word/phrase cards and replace the duplicate examples chip with **Common collocations** (`常见搭配`).
+
 ## 0.10.0 — 2026-12-10
 
 - Stream contextual explanations incrementally over SSE through a dedicated background port, with seamless fallback for non-streaming servers and immediate cancellation when the card closes.
