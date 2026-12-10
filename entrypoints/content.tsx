@@ -444,6 +444,6 @@ function ContentApp({ onReady, onVocabMastered, onVocabHoverDismissed, onVocabHo
   return <>
     {vocabHover && !current && <VocabHoverCard key={`${vocabHover.entry.termKey}:${vocabHover.text}`} entry={vocabHover.entry} rect={vocabHover.rect} language={preferences.uiLanguage} theme={preferences.theme} onReview={reviewVocabHover} onExplainHere={explainVocabHere} onClose={() => { setVocabHover(null); onVocabHoverDismissed?.(); }} onMouseEnter={onVocabHoverEnter} onMouseLeave={onVocabHoverLeave} />}
     {current && <SelectionReader key={`${current.text}\n${current.sourcePosition}\n${current.context}\n${current.immediate}\n${current.confirmed}`} selection={{ text: current.text, context: current.context, packet: current.packet, sourceUrl: location.href, sourceTitle: document.title, sourcePosition: current.sourcePosition }} anchor={current.rect} immediate={current.immediate} confirmed={current.confirmed} preferences={preferences} close={() => setCurrent(null)} onResult={resultForCurrent} onState={stateForCurrent} onSaved={savedForCurrent} />}
-    {lookups.length > 0 && <ArticleVocabulary entries={lookups} open={drawerOpen} t={t} onClose={() => setDrawerOpen(false)} onToggle={() => setDrawerOpen(true)} onNote={saveLookupNote} />}
+    {lookups.length > 0 && <ArticleVocabulary entries={lookups} open={drawerOpen} t={t} theme={preferences.theme} onClose={() => setDrawerOpen(false)} onToggle={() => setDrawerOpen(true)} onNote={saveLookupNote} />}
   </>;
 }

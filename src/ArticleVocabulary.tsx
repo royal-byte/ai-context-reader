@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReadingSelection } from './ReaderCard';
 import type { Explanation } from './types';
+import type { ReaderPreferences } from './preferences';
 
 export type ArticleSelection = ReadingSelection & { rect: DOMRect; immediate: boolean; confirmed?: boolean };
 export type ArticleLookup = {
@@ -22,6 +23,7 @@ type Props = {
   onClose: () => void;
   onToggle: () => void;
   onNote: (entry: ArticleLookup, note: string) => void | Promise<void>;
+  theme?: ReaderPreferences['theme'];
 };
 
 function NoteEditor({ entry, t, onNote }: { entry: ArticleLookup; t: Translate; onNote: (entry: ArticleLookup, note: string) => void | Promise<void> }) {
@@ -42,7 +44,7 @@ function NoteEditor({ entry, t, onNote }: { entry: ArticleLookup; t: Translate; 
   </div>;
 }
 
-export function ArticleVocabulary({ entries, open, t, onClose, onToggle, onNote }: Props) {
+export function ArticleVocabulary({ entries, open, t, onClose, onToggle, onNote, theme = 'auto' }: Props) {
   const [filter, setFilter] = useState<'all' | 'saved' | 'notes'>('all');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string>();
@@ -54,8 +56,8 @@ export function ArticleVocabulary({ entries, open, t, onClose, onToggle, onNote 
   const savedCount = entries.filter((entry) => entry.saved).length;
   const noteCount = entries.filter((entry) => entry.note).length;
   return <>
-    <button type="button" className="article-vocab-toggle" onClick={onToggle} hidden={open}>{t('本文词汇', 'Article words')}<span>{entries.length}</span></button>
-    <aside className={`article-vocab${open ? ' is-open' : ''}`} aria-label={t('本文词汇', 'Article words')} aria-hidden={!open}>
+    <button type="button" className="article-vocab-toggle" onClick={onToggle} hidden={open} data-theme={theme}>{t('本文词汇', 'Article words')}<span>{entries.length}</span></button>
+    <aside className={`article-vocab${open ? ' is-open' : ''}`} aria-label={t('本文词汇', 'Article words')} aria-hidden={!open} data-theme={theme}>
       <header><div><h2>{t('本文词汇', 'Article words')}</h2><p>{t('你在这篇文章里查过的词', 'Words you looked up in this article')}</p></div><button type="button" onClick={onClose} aria-label={t('关闭', 'Close')}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M1.5 1.5 10.5 10.5M10.5 1.5 1.5 10.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></button></header>
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('搜索本文词汇', 'Search article words')} aria-label={t('搜索本文词汇', 'Search article words')} />
       <div className="article-vocab-tabs" role="tablist">

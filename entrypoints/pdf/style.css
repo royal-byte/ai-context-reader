@@ -265,13 +265,15 @@
 .acr-card[data-theme="dark"] .acr-body { scrollbar-color: #2c3732 transparent; }
 .acr-card[data-theme="dark"] .acr-body h3 { color: #e6ece8; }
 .acr-card[data-theme="dark"] .acr-standard { background: #232b27; }
-.acr-card[data-theme="dark"] .acr-context, .acr-card[data-theme="dark"] .acr-context-meaning, .acr-card[data-theme="dark"] .acr-followup-answer { background: #1f3028; }
+.acr-card[data-theme="dark"] .acr-context, .acr-card[data-theme="dark"] .acr-context-meaning { background: #1f3028; }
+.acr-card[data-theme="dark"] .acr-context { color: #e2ebe5; }
+.acr-card[data-theme="dark"] .acr-followup-answer { background: #1f3028; color: #e2ebe5; }
 .acr-card[data-theme="dark"] .acr-context-meaning { border-left-color: #5aa887; }
 .acr-card[data-theme="dark"] .acr-context-meaning h3 { color: #9fd3b4; }
 .acr-card[data-theme="dark"] .acr-context-meaning p { color: var(--acr-text); }
-.acr-card[data-theme="dark"] .acr-translation p { color: #b9c6be; }
+.acr-card[data-theme="dark"] .acr-translation p { color: #cdd8d2; }
 .acr-card[data-theme="dark"] .acr-sense-pos { color: #a9bdb0; }
-.acr-card[data-theme="dark"] .acr-sense-definition { color: #dbe4de; }
+.acr-card[data-theme="dark"] .acr-sense-definition { color: #dce5e0; }
 .acr-card[data-theme="dark"] .acr-source { background: #141917; color: #98a69e; }
 .acr-card[data-theme="dark"] .acr-ai { background: #26384a; color: #9cc2e8; }
 .acr-card[data-theme="dark"] .acr-speak { background: #232b27; color: #e6ece8; }
@@ -288,12 +290,12 @@
 .acr-card[data-theme="dark"] .acr-note-editor textarea:focus, .acr-card[data-theme="dark"] .acr-followup-row input:focus { border-color: #5aa887; box-shadow: 0 0 0 2px rgba(90,168,135,.25); }
 .acr-card[data-theme="dark"] .acr-note-editor textarea::placeholder, .acr-card[data-theme="dark"] .acr-followup-row input::placeholder { color: #6f7f76; }
 .acr-card[data-theme="dark"] .acr-note-mark { background: #1f3028; color: #9fd3b4; }
-.acr-card[data-theme="dark"] .acr-followup-chip { background: #1f3028; border-color: #2c3732; color: #bfe3cf; }
+.acr-card[data-theme="dark"] .acr-followup-chip { background: #1f3028; border-color: #364a3f; color: #d6e6dc; }
 .acr-card[data-theme="dark"] .acr-followup-chip:hover:not(:disabled) { background: #232b27; }
 .acr-card[data-theme="dark"] .acr-followup-send { background: #386c53; border-color: #386c53; color: #fff; }
 .acr-card[data-theme="dark"] .acr-followup-send:hover:not(:disabled) { background: #47805f; }
-.acr-card[data-theme="dark"] .acr-followup-copy { border-color: #2c3732; color: #98a69e; }
-.acr-card[data-theme="dark"] .acr-followup-copy:hover { background: #1f3028; color: #e6ece8; }
+.acr-card[data-theme="dark"] .acr-followup-copy { border-color: #364a3f; background: #23332b; color: #c5d6cc; }
+.acr-card[data-theme="dark"] .acr-followup-copy:hover { background: #2b3d34; color: #e2ebe5; }
 .acr-card[data-theme="dark"] .acr-save { background: #386c53; color: #fff; }
 .acr-card[data-theme="dark"] .acr-save:hover:not(:disabled) { background: #47805f; }
 .acr-card[data-theme="dark"] .acr-save:disabled { background: #232b27; color: #98a69e; }
@@ -323,13 +325,15 @@
 .acr-card[data-theme="auto"] .acr-body { scrollbar-color: #2c3732 transparent; }
 .acr-card[data-theme="auto"] .acr-body h3 { color: #e6ece8; }
 .acr-card[data-theme="auto"] .acr-standard { background: #232b27; }
-.acr-card[data-theme="auto"] .acr-context, .acr-card[data-theme="auto"] .acr-context-meaning, .acr-card[data-theme="auto"] .acr-followup-answer { background: #1f3028; }
+.acr-card[data-theme="auto"] .acr-context, .acr-card[data-theme="auto"] .acr-context-meaning { background: #1f3028; }
+.acr-card[data-theme="auto"] .acr-context { color: #e2ebe5; }
+.acr-card[data-theme="auto"] .acr-followup-answer { background: #1f3028; color: #e2ebe5; }
 .acr-card[data-theme="auto"] .acr-context-meaning { border-left-color: #5aa887; }
 .acr-card[data-theme="auto"] .acr-context-meaning h3 { color: #9fd3b4; }
 .acr-card[data-theme="auto"] .acr-context-meaning p { color: var(--acr-text); }
-.acr-card[data-theme="auto"] .acr-translation p { color: #b9c6be; }
+.acr-card[data-theme="auto"] .acr-translation p { color: #cdd8d2; }
 .acr-card[data-theme="auto"] .acr-sense-pos { color: #a9bdb0; }
-.acr-card[data-theme="auto"] .acr-sense-definition { color: #dbe4de; }
+.acr-card[data-theme="auto"] .acr-sense-definition { color: #dce5e0; }
 .acr-card[data-theme="auto"] .acr-source { background: #141917; color: #98a69e; }
 .acr-card[data-theme="auto"] .acr-ai { background: #26384a; color: #9cc2e8; }
 .acr-card[data-theme="auto"] .acr-speak { background: #232b27; color: #e6ece8; }
@@ -346,12 +350,12 @@
 .acr-card[data-theme="auto"] .acr-note-editor textarea:focus, .acr-card[data-theme="auto"] .acr-followup-row input:focus { border-color: #5aa887; box-shadow: 0 0 0 2px rgba(90,168,135,.25); }
 .acr-card[data-theme="auto"] .acr-note-editor textarea::placeholder, .acr-card[data-theme="auto"] .acr-followup-row input::placeholder { color: #6f7f76; }
 .acr-card[data-theme="auto"] .acr-note-mark { background: #1f3028; color: #9fd3b4; }
-.acr-card[data-theme="auto"] .acr-followup-chip { background: #1f3028; border-color: #2c3732; color: #bfe3cf; }
+.acr-card[data-theme="auto"] .acr-followup-chip { background: #1f3028; border-color: #364a3f; color: #d6e6dc; }
 .acr-card[data-theme="auto"] .acr-followup-chip:hover:not(:disabled) { background: #232b27; }
 .acr-card[data-theme="auto"] .acr-followup-send { background: #386c53; border-color: #386c53; color: #fff; }
 .acr-card[data-theme="auto"] .acr-followup-send:hover:not(:disabled) { background: #47805f; }
-.acr-card[data-theme="auto"] .acr-followup-copy { border-color: #2c3732; color: #98a69e; }
-.acr-card[data-theme="auto"] .acr-followup-copy:hover { background: #1f3028; color: #e6ece8; }
+.acr-card[data-theme="auto"] .acr-followup-copy { border-color: #364a3f; background: #23332b; color: #c5d6cc; }
+.acr-card[data-theme="auto"] .acr-followup-copy:hover { background: #2b3d34; color: #e2ebe5; }
 .acr-card[data-theme="auto"] .acr-save { background: #386c53; color: #fff; }
 .acr-card[data-theme="auto"] .acr-save:hover:not(:disabled) { background: #47805f; }
 .acr-card[data-theme="auto"] .acr-save:disabled { background: #232b27; color: #98a69e; }
