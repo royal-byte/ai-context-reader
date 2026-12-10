@@ -58,7 +58,6 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
   const [modelAvailable, setModelAvailable] = useState(true);
   const [expressionSelection, setExpressionSelection] = useState('');
   const [streaming, setStreaming] = useState<Partial<Explanation>>();
-  const [coreOnly, setCoreOnly] = useState(false);
   const [followupInput, setFollowupInput] = useState('');
   const [followupAnswer, setFollowupAnswer] = useState('');
   const [followupLoading, setFollowupLoading] = useState(false);
@@ -222,7 +221,6 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
     setFollowupAnswer('');
     setFollowupError('');
     setFollowupLoading(false);
-    setCoreOnly(false);
   }, [text, language]);
 
   useEffect(() => abortFollowup, []);
@@ -340,9 +338,11 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
     }
     if (!usedPort) await sendViaMessage();
   };
-  const xraySpans = readyResult && mode === 'sentence' ? result?.xray : undefined;
   const size = { compact: { width: 320, height: 480 }, medium: { width: 380, height: 560 }, large: { width: 460, height: 640 } }[preferences.popupSize];
-  const position = { width: size.width, maxHeight: `min(${size.height}px, calc(100dvh - 24px))`, ...(anchor ? { left: Math.max(12, Math.min(anchor.left, innerWidth - size.width - 24)), top: Math.max(12, Math.min(anchor.bottom + 12, innerHeight - size.height - 12)) } : { right: 16, bottom: 16 }) };
+  const spaceBelow = anchor ? innerHeight - anchor.bottom - 24 : 0;
+  const spaceAbove = anchor ? (anchor.top ?? anchor.bottom) - 24 : 0;
+  const placeBelow = spaceBelow >= Math.min(size.height, 260) || spaceBelow >= spaceAbove;
+  const position = anchor ? { width: size.width, left: Math.max(12, Math.min(anchor.left, innerWidth - size.width - 24)), ...(placeBelow ? { top: Math.max(12, anchor.bottom + 12), maxHeight: Math.max(180, Math.min(size.height, innerHeight - (anchor.bottom + 12) - 12)) } : { bottom: Math.max(12, innerHeight - (anchor.top ?? anchor.bottom) + 12), maxHeight: Math.max(180, Math.min(size.height, (anchor.top ?? anchor.bottom) - 24)) }) } : { width: size.width, maxHeight: `min(${size.height}px, calc(100dvh - 24px))`, right: 16, bottom: 16 };
 
   return <aside ref={card} className={`acr-card${presentation === 'panel' ? ' acr-panel' : ''}`} lang={preferences.uiLanguage} style={presentation === 'popup' ? position : undefined} role={presentation === 'popup' ? 'dialog' : 'region'} aria-label={t('上下文阅读助手', 'Context reader')} onKeyDown={(event) => { if (event.key === 'Escape') close(); }}>
     <header className="acr-header"><div><div className="acr-title-row"><h2>{shortSelection ? headword : t('阅读助手', 'Reading assistant')}</h2>{shortSelection && (result || local) && <button type="button" className="acr-speak" onClick={() => speakEnglish(headword)} aria-label={t('朗读', 'Read aloud')} title={t('朗读', 'Read aloud')}>🔊</button>}</div>{formNote && <p className="acr-phonetic">{formNote}</p>}{mode === 'word' && phonetic && <p className="acr-phonetic" aria-label={t('美式音标', 'American pronunciation')}><span className="acr-phonetic-label">{t('美', 'US')}</span> <span lang="en-US">{phonetic}</span></p>}{expression && <p className="acr-expression-meta">{expression.type.replaceAll('_', ' ')} · {t('选中', 'selected')} “{expression.selectedText}”</p>}</div><div className="acr-language" role="group" aria-label="解释语言 / Explanation language">{(['zh-CN', 'en'] as const).map((value) => <button key={value} aria-pressed={language === value} onClick={() => setLanguage(value)}>{value === 'en' ? 'EN' : '中'}</button>)}</div><button className="acr-close" onClick={close} aria-label={t('关闭', 'Close')}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M1.5 1.5 12.5 12.5M12.5 1.5 1.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg></button></header>
@@ -357,7 +357,6 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
       {result && !loading && mode === 'phrase' && !exactMatch && <section className="acr-standard"><h3>{t('标准释义', 'Definition')}</h3><p>{result.definition}</p></section>}
       {result && !loading && shortSelection && result.translation && <section className="acr-translation acr-context-meaning"><h3>{exactMatch ? t('语境义 / 标准释义', 'In context / Definition') : t('语境义', 'In context')} <span className="acr-ai">AI</span></h3><p>{mode === 'word' && partOfSpeech && <span className="acr-pos">{formatPartOfSpeech(partOfSpeech)} </span>}{result.translation}</p></section>}
       {result && !loading && mode === 'sentence' && <section className="acr-standard"><h3>{t('自然翻译', 'In Other Words')}</h3><p>{result.translation}</p></section>}
-      {readyResult && mode === 'sentence' && xraySpans?.length ? <section className={`acr-xray${coreOnly ? ' is-core-only' : ''}`}><div className="acr-xray-head"><h3>{t('语法 X 光', 'Sentence X-Ray')}</h3><button type="button" className="acr-xray-toggle" aria-pressed={coreOnly} onClick={() => setCoreOnly((value) => !value)}>{coreOnly ? t('完整骨架', 'Full') : t('只看主干', 'Core only')}</button></div><p className="acr-xray-text" lang="en">{xraySpans.map((span, index) => <span key={`${index}-${span.role}`} className={`acr-xray-span is-${span.role}`} title={span.label}>{span.text}</span>)}</p></section> : null}
       {result && !loading && mode === 'paragraph' && <section className="acr-standard"><h3>{t('内容摘要', 'The Short Version')}</h3><p>{language === 'en' ? result.translation : result.definition}</p></section>}
       {loading && streaming && (streamingMode === 'word' || streamingMode === 'phrase') && streaming.translation && <section className="acr-translation acr-context-meaning"><h3>{t('语境义', 'In context')} <span className="acr-ai">AI</span><span className="acr-streaming-dot" aria-hidden="true" /></h3><p>{streaming.translation}</p></section>}
       {loading && streaming && streamingMode === 'sentence' && streaming.translation && <section className="acr-standard"><h3>{t('自然翻译', 'In Other Words')}<span className="acr-streaming-dot" aria-hidden="true" /></h3><p>{streaming.translation}</p></section>}
@@ -378,13 +377,10 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
         {(language === 'zh-CN' || shortSelection) && result.examples.length > 0 && <details className="acr-details"><summary>{t('例句', 'Examples')}</summary><ul>{result.examples.map((example, index) => <li key={index} lang="en">{example}</li>)}</ul></details>}
       </>}
       {readyResult && modelAvailable && <section className="acr-followup" aria-label={t('问 AI', 'Ask AI')}>
-        <div className="acr-followup-chips">{(shortSelection ? [
+        {shortSelection && <div className="acr-followup-chips">{[
           { label: t('英文近义词', 'English synonyms'), prompt: t(`列出 2-3 个和 "${headword}" 意思相近的常见英文近义词，用简短中文说明它们与 "${headword}" 在语气或场景上的细微差别。`, `List 2-3 common English synonyms for "${headword}" and briefly explain the nuance compared with "${headword}".`) },
           { label: t('英文日常例句', 'English examples'), prompt: t(`用 "${headword}" 造 2 个地道简短的英文日常例句（每句必须直接用到 "${headword}" 本身），并附简洁中文翻译。`, `Give 2 natural, everyday English example sentences that directly use "${headword}".`) }
-        ] : [
-          { label: t('大白话讲一遍', 'In simpler words'), prompt: t('用最直白的大白话重新解释这段内容的核心意思。', 'Explain the core meaning in simpler everyday English.') },
-          { label: t('理清指代逻辑', 'Clarify logic'), prompt: t('说明这里的代词（如 it/this/which）指代什么，以及前后逻辑关系。', 'Clarify what pronouns refer to here and how the ideas connect logically.') }
-        ]).map((chip) => <button key={chip.label} type="button" className="acr-followup-chip" disabled={followupLoading} onClick={() => { void askFollowup(chip.prompt); }}>{chip.label}</button>)}</div>
+        ].map((chip) => <button key={chip.label} type="button" className="acr-followup-chip" disabled={followupLoading} onClick={() => { void askFollowup(chip.prompt); }}>{chip.label}</button>)}</div>}
         <div className="acr-followup-row"><input value={followupInput} maxLength={200} onChange={(event) => setFollowupInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void askFollowup(followupInput); } }} placeholder={t('还有疑问？直接问 AI…', 'Still unsure? Ask AI…')} aria-label={t('还有疑问？直接问 AI…', 'Still unsure? Ask AI…')} /><button type="button" className="acr-followup-send" disabled={followupLoading || !followupInput.trim()} onClick={() => { void askFollowup(followupInput); }}>{t('问一下', 'Ask')}</button></div>
         {followupLoading && <p className="acr-followup-status" role="status">{t('正在思考…', 'Thinking…')}</p>}
         {followupError && <p className="acr-followup-error" role="alert">{followupError}</p>}

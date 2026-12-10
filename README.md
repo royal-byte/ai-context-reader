@@ -4,15 +4,15 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/manifest-v3-315a46.svg)](https://developer.chrome.com/docs/extensions/develop/migrate)
 
-**Read real English in Chrome and Edge without breaking flow — streaming contextual meanings, zero-DOM living vocabulary highlights, Sentence X-Ray, and 1-click AI follow-ups, 100% local-first & BYOK.**
+**Read real English in Chrome and Edge without breaking flow — streaming contextual meanings, zero-DOM living vocabulary highlights, and 1-click AI follow-ups, 100% local-first & BYOK.**
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-Select a word, phrase, sentence, or paragraph on any web page, local PDF, or EPUB. AI Context Reader streams what it means **in that exact context**, keeps the standard dictionary definition separate, highlights your unmastered vocabulary across the web with zero DOM mutation, breaks down complex sentences with **Sentence X-Ray**, and lets you ask quick English follow-ups, annotate, and review with SM-2 spaced repetition.
+Select a word, phrase, sentence, or paragraph on any web page, local PDF, or EPUB. AI Context Reader streams what it means **in that exact context**, keeps the standard dictionary definition separate, highlights your unmastered vocabulary across the web with zero DOM mutation, and lets you ask quick English follow-ups, annotate, and review with SM-2 spaced repetition.
 
 No account, no backend, no telemetry. Bring your own API key (including OpenAI, DeepSeek, OpenCode Go/Console, GLM, OpenRouter, MiniMax, or any compatible endpoint), or use the offline demo mode to try the interface.
 
-> **一句话介绍**：不打断英文阅读流的本地优先 AI 语境阅读器——流式秒出语境义、全网活词本 0ms 悬停复习、长难句语法 X 光与卡片内问 AI，自带 Key、零后端、无追踪。
+> **一句话介绍**：不打断英文阅读流的本地优先 AI 语境阅读器——流式秒出语境义、全网活词本 0ms 悬停复习与卡片内问 AI，自带 Key、零后端、无追踪。
 
 [Features](#features) · [Install](#install) · [Privacy](#privacy) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [License](#license)
 
@@ -40,8 +40,7 @@ The result is a compact card, not a full dictionary page.
 
 - **Real-time SSE streaming**: Responses stream incrementally over a dedicated background port so contextual meanings and translations appear within ~300–400 ms instead of waiting for a full JSON payload; closing the card aborts the request immediately, and non-streaming servers fall back seamlessly.
 - **Living Vocabulary (web highlights + 0 ms hover review)**: Uses Chrome's native **CSS Custom Highlight API** (zero DOM mutation, zero layout reflow, safe with copy/paste and selections) to subtly underline unmastered words (`new` / `reviewing`) across web pages. Hover for an instant 0 ms local card with your saved meaning, note, and original sentence, and click **I knew it ✓** to record an in-wild SM-2 review.
-- **Sentence X-Ray**: Long or complex sentence selections visualize the **core** subject-verb-object backbone alongside connectors, clauses, and modifiers, with a one-click **Core only / Full** toggle.
-- **1-click Ask AI inside the card**: Quick learner-focused chips (**English synonyms**, **English examples**, **In simpler words**, **Clarify logic**) plus a single-line streaming input, strictly anchored to the selected word or passage.
+- **1-click Ask AI inside the card**: Quick learner-focused chips (**English synonyms**, **English examples**) for words and phrases, plus a single-line streaming input for any selection, strictly anchored to the selected text.
 - **Fast local-first engine**: Lazy-parsed 20,000-word ECDICT dictionary (~30× faster cold start), in-memory LRU cache, single-query favorite lookup, lazy per-chapter EPUB loading, and PDF next-page prefetch.
 - **Selected-form fidelity & bilingual cards**: Keeps the exact selected word form and contextual pronunciation, supports switching `zh-CN` / `en` explanations on each card, detects fixed expressions, and preserves PDF column reading order and quote-anchor source return. See [CHANGELOG.md](CHANGELOG.md) for release history.
 

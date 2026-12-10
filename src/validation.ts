@@ -1,4 +1,4 @@
-import type { Explanation, ReaderItem, ReadingMode, SelectionMode, ExplanationLanguage, SavedLanguage, ExpressionInfo, MeaningRelation, PdfAnchor, XraySpan } from './types';
+import type { Explanation, ReaderItem, ReadingMode, SelectionMode, ExplanationLanguage, SavedLanguage, ExpressionInfo, MeaningRelation, PdfAnchor } from './types';
 import { cleanSelection, inferReadingMode, isReadingMode, MAX_SELECTION_LENGTH, sourceSentence } from './reading';
 import { collectionKind, type FavoriteInput } from './library';
 
@@ -59,31 +59,9 @@ export function normalizeSavedLanguage(value: unknown): SavedLanguage {
   return value === 'zh-CN' || value === 'en' ? value : 'unknown';
 }
 
-const XRAY_ROLES = ['core', 'clause', 'modifier', 'connector'] as const;
-
-/** Keep up to 12 valid X-Ray spans; malformed entries are dropped, never fatal. */
-export function parseXraySpans(value: unknown): XraySpan[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const spans: XraySpan[] = [];
-  for (const entry of value) {
-    if (spans.length >= 12) break;
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const span = entry as Record<string, unknown>;
-    if (typeof span.text !== 'string' || !span.text.trim() || span.text.length > 200) continue;
-    if (typeof span.role !== 'string' || !(XRAY_ROLES as readonly string[]).includes(span.role)) continue;
-    if (span.label !== undefined && (typeof span.label !== 'string' || span.label.length > 30)) continue;
-    const parsed: XraySpan = { text: span.text, role: span.role as XraySpan['role'] };
-    if (typeof span.label === 'string' && span.label.trim()) parsed.label = span.label;
-    spans.push(parsed);
-  }
-  return spans.length ? spans : undefined;
-}
-
 /** Whitelist optional model/import fields at both trust boundaries. */
-export function explanationExtras(item: Record<string, unknown>): Pick<Explanation, 'relation' | 'bridge' | 'transfer' | 'expression' | 'xray'> {
-  const result: Pick<Explanation, 'relation' | 'bridge' | 'transfer' | 'expression' | 'xray'> = {};
-  const xray = parseXraySpans(item.xray);
-  if (xray) result.xray = xray;
+export function explanationExtras(item: Record<string, unknown>): Pick<Explanation, 'relation' | 'bridge' | 'transfer' | 'expression'> {
+  const result: Pick<Explanation, 'relation' | 'bridge' | 'transfer' | 'expression'> = {};
   if (['specialization', 'metaphor', 'collocation', 'register', 'distinct'].includes(String(item.relation))) result.relation = item.relation as MeaningRelation;
   if (typeof item.bridge === 'string' && item.bridge.length <= 2000) result.bridge = item.bridge.trim();
   if (Array.isArray(item.transfer)) result.transfer = item.transfer.filter((s): s is string => typeof s === 'string' && s.length <= 200).slice(0, 3);
@@ -109,8 +87,6 @@ export function parseExplanation(input: string, mode?: SelectionMode, language: 
   const explanation = language === 'en' ? typeof item.explanation === 'string' ? optionalText(item, 'explanation') ?? '' : '' : explanationText(item, 'explanation');
   const examples = explanationExamples(item);
   const result: Explanation = { definition, translation, explanation, examples, register: optionalText(item, 'register', 100), ...explanationExtras(item), explanationLanguage: language };
-  const xray = parseXraySpans(item.xray);
-  if (xray) result.xray = xray;
   if (isReadingMode(item.mode)) result.mode = item.mode;
   const phonetic = typeof item.phonetic === 'string' ? item.phonetic.trim() : '';
   if (/^\/[^/\r\n]{1,80}\/$/u.test(phonetic)) result.phonetic = phonetic;
