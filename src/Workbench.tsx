@@ -112,7 +112,7 @@ export function Workbench() {
       const file = await readerDb.files.get(metadata.id);
       if (!file) throw new Error(t("本机文件已不可用，请重新选择此文档。", "This local file is unavailable. Please select the document again."));
       if (metadata.kind === 'epub') {
-        showEpubDocument(metadata, await parseEpub(file.data), serial);
+        showEpubDocument(metadata, await parseEpub(file.data, Math.max(0, metadata.currentPage - 1)), serial);
       } else {
         await showPdfDocument(metadata, file.data, serial);
       }
@@ -199,6 +199,29 @@ export function Workbench() {
     return () => { active = false; clearTimeout(timer); };
   }, [document, page, zoom, ready, preferences.saveReadingProgress]);
   useEffect(() => { setPick(undefined); setExplaining(undefined); }, [document, page]);
+
+  // Lazily sanitize the visible EPUB chapter, then prefetch the next one.
+  useEffect(() => {
+    if (!epub || typeof epub.loadChapter !== 'function') return;
+    let active = true;
+    const index = clampPage(page, epub.chapters.length) - 1;
+    const current = epub.chapters[index];
+    if (!current) return;
+    const ensureLoaded = (chapterIndex: number) => {
+      void epub.loadChapter(chapterIndex).then((loaded) => {
+        if (!active) return;
+        setEpub((previous) => {
+          if (!previous || previous.loadChapter !== epub.loadChapter || previous.chapters[chapterIndex]?.loaded) return previous;
+          const nextChapters = [...previous.chapters];
+          if (loaded && nextChapters[chapterIndex]) nextChapters[chapterIndex] = loaded;
+          return { ...previous, chapters: nextChapters };
+        });
+      }).catch(() => { /* Prefetch / lazy-load failures leave the placeholder chapter. */ });
+    };
+    if (!current.loaded) ensureLoaded(index);
+    else if (index + 1 < epub.chapters.length && !epub.chapters[index + 1]?.loaded) ensureLoaded(index + 1);
+    return () => { active = false; };
+  }, [epub, page]);
 
   useEffect(() => { setPick(undefined); setExplaining(undefined); }, [preferences]);
   useEffect(() => {

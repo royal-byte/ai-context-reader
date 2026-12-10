@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { ReaderCard } from '../src/ReaderCard';
@@ -121,6 +124,32 @@ it('shows contextual translation, examples and a pronunciation action', () => {
   expect(markup).toContain('An example sentence.');
   expect(markup).toContain('aria-label="朗读"');
   expect(markup).toMatch(/acr-title-row[^>]*><h2[^>]*>.*?<\/h2><button[^>]*aria-label="朗读"/);
+});
+
+it('does not refetch the dictionary when the result lemma is already matched locally', async () => {
+  (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+  const sendMessage = vi.fn(async (message: any) => {
+    if (message.type === 'dictionary-lookup') return { ok: true, entry: { word: 'go', phonetic: '/ɡoʊ/', translation: 'v. 去', partOfSpeech: 'v.' } };
+    return { ok: true, state: 'new' };
+  });
+  vi.stubGlobal('chrome', { runtime: { sendMessage } });
+  state.values = [{ mode: 'word', lemma: 'go', definition: '去', translation: '去', explanation: '语境说明', examples: [], partOfSpeech: 'v.', phonetic: '/went/' }, false, false, '', '', 0, 'new', false, false, {
+    word: 'go', phonetic: '/ɡoʊ/', translation: 'v. 去', partOfSpeech: 'v.', senses: [{ pos: 'v.', definition: '去' }]
+  }];
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => { root.render(<ReaderCard selection={{ text: 'went', context: 'They went home.', sourceUrl: 'https://example.com', sourceTitle: 'Article' }} close={() => {}} />); });
+    const dictionaryCalls = sendMessage.mock.calls.filter(([message]) => message.type === 'dictionary-lookup');
+    expect(dictionaryCalls).toHaveLength(1);
+    expect(dictionaryCalls[0]![0]).toMatchObject({ type: 'dictionary-lookup', word: 'went' });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    state.values = [];
+  }
 });
 
 it('does not promise a nonexistent dictionary fallback when AI fails', () => {

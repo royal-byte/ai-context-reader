@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_API_SETTINGS, SETTINGS_KEY } from '../src/api-settings';
 import { DEFAULT_PREFERENCES, PREFERENCES_KEY } from '../src/preferences';
-import { readerDb, recordQuery, getFavoriteState, saveItem } from '../src/db';
-import { requestExplanation } from '../src/api';
+import { readerDb, recordQuery, getFavoriteStatus, saveItem, getActiveVocabularyIndex, reviewTerm } from '../src/db';
+import { requestExplanation, requestFollowup } from '../src/api';
 import { readCachedExplanation, writeCachedExplanation } from '../src/cache';
 import { lookupWord } from '../src/dictionary';
 
-vi.mock('../src/api', () => ({ requestExplanation: vi.fn(async () => ({ definition: 'Meaning', translation: 'Translation', explanation: 'Context', examples: [] })) }));
-vi.mock('../src/db', () => ({ readerDb: {}, saveItem: vi.fn(async () => ({ id: 1, outcome: 'saved' })), getFavoriteState: vi.fn(async () => 'new'), getFavoriteNote: vi.fn(async () => undefined), recordQuery: vi.fn(async () => {}) }));
-vi.mock('../src/cache', () => ({ explanationCacheKey: vi.fn(async () => 'cache-key'), readCachedExplanation: vi.fn(async () => undefined), writeCachedExplanation: vi.fn(async () => {}) }));
+vi.mock('../src/api', () => ({ requestExplanation: vi.fn(async () => ({ definition: 'Meaning', translation: 'Translation', explanation: 'Context', examples: [] })), requestFollowup: vi.fn(async () => '简短回答。') }));
+vi.mock('../src/db', () => ({ readerDb: {}, saveItem: vi.fn(async () => ({ id: 1, outcome: 'saved' })), getFavoriteStatus: vi.fn(async () => ({ state: 'new' })), recordQuery: vi.fn(async () => {}), getActiveVocabularyIndex: vi.fn(async () => []), reviewTerm: vi.fn(async () => ({ dueAt: 1000, intervalDays: 1, ease: 2.5, reviewCount: 1, lapseCount: 0, lastReviewedAt: 1000, status: 'reviewing' })) }));
+vi.mock('../src/cache', () => ({ explanationCacheKey: vi.fn(async () => 'cache-key'), readCachedExplanation: vi.fn(async () => undefined), writeCachedExplanation: vi.fn(async () => {}), clearMemoryCache: vi.fn() }));
 vi.mock('../src/dictionary', async (original) => ({ ...await original<typeof import('../src/dictionary')>(), lookupWord: vi.fn(async () => undefined) }));
 let listener: (message: unknown, sender: unknown, respond: (response: any) => void) => void;
 let preferences = { ...DEFAULT_PREFERENCES };
@@ -148,7 +148,7 @@ it('keeps the explanation and reports history persistence failure', async () => 
 });
 
 it('checks existing vocabulary locally without an AI request', async () => {
-  vi.mocked(getFavoriteState).mockResolvedValueOnce('context');
+  vi.mocked(getFavoriteStatus).mockResolvedValueOnce({ state: 'context' });
   const item = { selectedText: 'target', context: 'This target matters.', sourceUrl: 'https://example.com/private-path', lemma: 'target', mode: 'word' };
   expect(await send({ type: 'favorite-state', item })).toEqual({ ok: true, state: 'context' });
   expect(requestExplanation).not.toHaveBeenCalled(); expect(recordQuery).not.toHaveBeenCalled();
@@ -200,4 +200,108 @@ it('rejects an oversized save payload before writing to the collection', async (
 
 it('acknowledges cancellation even when no request is pending', async () => {
   expect(await send({ type: 'cancel', requestId: 'missing' })).toEqual({ ok: true });
+});
+
+it('returns the active vocabulary index to an allowed content page', async () => {
+  const entries = [{ termKey: 'term-1', word: 'undermine', forms: ['undermine'], translation: '削弱', status: 'new' as const }];
+  vi.mocked(getActiveVocabularyIndex).mockResolvedValueOnce(entries);
+  expect(await send({ type: 'vocabulary-index' })).toEqual({ ok: true, entries });
+  expect(getActiveVocabularyIndex).toHaveBeenCalledOnce();
+});
+
+it('returns no vocabulary entries on a site excluded by preferences', async () => {
+  preferences = { ...preferences, siteMode: 'allowlist', allowedSites: ['example.com'] };
+  expect(await send({ type: 'vocabulary-index' }, 'https://blocked.example.org/page')).toEqual({ ok: true, entries: [] });
+  expect(getActiveVocabularyIndex).not.toHaveBeenCalled();
+});
+
+it('returns vocabulary entries to an extension page regardless of the site list', async () => {
+  preferences = { ...preferences, siteMode: 'allowlist', allowedSites: [] };
+  const entries = [{ termKey: 'term-1', word: 'undermine', forms: ['undermine'], translation: '削弱', status: 'new' as const }];
+  vi.mocked(getActiveVocabularyIndex).mockResolvedValueOnce(entries);
+  expect(await sendAs({ type: 'vocabulary-index' }, { id: 'test-extension', url: 'chrome-extension://test-extension/popup.html' })).toEqual({ ok: true, entries });
+  expect(getActiveVocabularyIndex).toHaveBeenCalledOnce();
+});
+
+it('rejects vocabulary-index requests from untrusted senders', async () => {
+  expect((await sendAs({ type: 'vocabulary-index' }, { id: 'test-extension', url: 'https://example.com/page' })).ok).toBe(false);
+  expect(getActiveVocabularyIndex).not.toHaveBeenCalled();
+});
+
+it('reviews a term in the wild and broadcasts a library update', async () => {
+  const schedule = { dueAt: 2000, intervalDays: 1, ease: 2.5, reviewCount: 1, lapseCount: 0, lastReviewedAt: 1000, status: 'reviewing' as const };
+  vi.mocked(reviewTerm).mockResolvedValueOnce(schedule);
+  expect(await send({ type: 'in-wild-review', termKey: 'term-1', rating: 'good' })).toEqual({ ok: true, schedule });
+  expect(reviewTerm).toHaveBeenCalledWith('term-1', 'good');
+  expect(chrome.storage.local.set).toHaveBeenCalledWith({ 'library-updated': expect.any(Number) });
+});
+
+it('accepts the again rating for in-wild review', async () => {
+  expect((await send({ type: 'in-wild-review', termKey: 'term-1', rating: 'again' })).ok).toBe(true);
+  expect(reviewTerm).toHaveBeenCalledWith('term-1', 'again');
+});
+
+it('rejects invalid in-wild review payloads without reviewing', async () => {
+  for (const payload of [
+    { type: 'in-wild-review', termKey: '', rating: 'good' },
+    { type: 'in-wild-review', termKey: 'x'.repeat(201), rating: 'good' },
+    { type: 'in-wild-review', termKey: 'term-1', rating: 'easy' },
+    { type: 'in-wild-review', termKey: 'term-1' },
+    { type: 'in-wild-review', termKey: 42, rating: 'good' }
+  ]) {
+    vi.mocked(reviewTerm).mockClear();
+    expect((await send(payload)).ok).toBe(false);
+    expect(reviewTerm).not.toHaveBeenCalled();
+  }
+});
+
+it('rejects in-wild review on a site excluded by preferences', async () => {
+  preferences = { ...preferences, siteMode: 'allowlist', allowedSites: ['example.com'] };
+  const response = await send({ type: 'in-wild-review', termKey: 'term-1', rating: 'good' }, 'https://blocked.example.org/page');
+  expect(response.ok).toBe(false);
+  expect(response.error).toContain('此站点未启用');
+  expect(reviewTerm).not.toHaveBeenCalled();
+});
+
+it('rejects in-wild review from untrusted senders', async () => {
+  expect((await sendAs({ type: 'in-wild-review', termKey: 'term-1', rating: 'good' }, { id: 'test-extension', url: 'https://example.com/page' })).ok).toBe(false);
+  expect(reviewTerm).not.toHaveBeenCalled();
+});
+
+const followup = { type: 'followup', selection: 'target', context: 'This target matters.', summary: 'Translation', question: '什么意思？', language: 'zh-CN' };
+
+it('answers a follow-up from an allowed reader page', async () => {
+  expect(await send(followup)).toEqual({ ok: true, answer: '简短回答。' });
+  expect(requestFollowup).toHaveBeenCalledWith(
+    expect.objectContaining({ apiKey: 'test-only-key' }),
+    expect.objectContaining({ selection: 'target', context: 'This target matters.', summary: 'Translation', question: '什么意思？', language: 'zh-CN' }),
+    undefined,
+    undefined
+  );
+});
+
+it('enforces siteAllowed for follow-ups from content pages', async () => {
+  preferences = { ...preferences, siteMode: 'allowlist', allowedSites: ['example.com'] };
+  const response = await send(followup, 'https://blocked.example.org/page');
+  expect(response.ok).toBe(false);
+  expect(response.error).toContain('此站点未启用');
+  expect(requestFollowup).not.toHaveBeenCalled();
+});
+
+it('rejects follow-ups from untrusted senders', async () => {
+  const ownExtensionWrongContext = await sendAs(followup, { id: 'test-extension', url: 'https://example.com/page' });
+  expect(ownExtensionWrongContext.ok).toBe(false);
+  expect(ownExtensionWrongContext.error).toContain('未授权');
+  const otherExtension = await sendAs(followup, { id: 'other-extension', url: 'https://example.com/page', tab: { id: 1 } });
+  expect(otherExtension.ok).toBe(false);
+  expect(otherExtension.error).toContain('未授权');
+  expect(requestFollowup).not.toHaveBeenCalled();
+});
+
+it('rejects empty and oversized follow-up questions without calling the model', async () => {
+  expect((await send({ ...followup, question: '  ' })).ok).toBe(false);
+  const oversized = await send({ ...followup, question: 'x'.repeat(301) });
+  expect(oversized.ok).toBe(false);
+  expect(oversized.error).toContain('300');
+  expect(requestFollowup).not.toHaveBeenCalled();
 });

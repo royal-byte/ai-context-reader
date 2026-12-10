@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest';
-import { dictionaryCandidates, dictionaryPhonetic, normalizeDictionaryGloss, normalizeDictionaryWord, parseDictionarySenses, selectionDictionary, stripDictionaryPos } from '../src/dictionary';
+import { afterEach, expect, it, vi } from 'vitest';
+import { dictionaryCandidates, dictionaryPhonetic, loadDictionary, lookupWord, normalizeDictionaryGloss, normalizeDictionaryWord, parseDictionarySenses, resetDictionaryCacheForTest, selectionDictionary, stripDictionaryPos } from '../src/dictionary';
+
+afterEach(() => { resetDictionaryCacheForTest(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('uses a model-confirmed inflection fallback without borrowing its pronunciation or unrelated POS', () => {
   const entry = { word: 'go', phonetic: '/ɡoʊ/', translation: 'v. 去; n. 围棋', senses: [{ pos: 'v.', definition: '去', phonetic: '/ɡoʊ/' }, { pos: 'n.', definition: '围棋' }] };
@@ -40,6 +42,33 @@ it('groups dictionary translation lines by part of speech and keeps heteronym ph
   expect(dictionaryPhonetic('record', 'v.')).toBe('/rɪˈkɔːrd/');
   expect(dictionaryPhonetic('present', 'adj.')).toBe('/ˈprezənt/');
   expect(dictionaryPhonetic('present', 'vt.')).toBe('/prɪˈzent/');
+});
+
+it('loads raw dictionary rows lazily and parses/caches only the requested word', async () => {
+  const rows = [
+    ['go', '/ɡoʊ/', 'v. 去; n. 围棋', 'v. / n.', 'v. To move.'],
+    ['record', '/ˈrekərd/', 'n. 纪录', 'n.', 'n. A record.']
+  ];
+  const fetchMock = vi.fn(async () => ({ ok: true, json: async () => rows }));
+  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('chrome', { runtime: { getURL: (path = '') => `chrome-extension://test/${path}` } });
+  resetDictionaryCacheForTest();
+  const dictionary = await loadDictionary();
+  expect(dictionary.has('go')).toBe(true);
+  expect(dictionary.has('missing')).toBe(false);
+  // Raw row stored untouched: no parsing happened at load time.
+  expect(dictionary.get('go')).toBe(rows[0]);
+  const entry = await lookupWord('go');
+  expect(entry).toMatchObject({
+    word: 'go',
+    phonetic: '/ɡoʊ/',
+    senses: [{ pos: 'v.', definition: '去' }, { pos: 'n.', definition: '围棋' }],
+    englishSenses: [{ pos: 'v.', definition: 'To move.' }]
+  });
+  // Inflection fallback reuses the cached parsed entry object.
+  expect(await lookupWord('going')).toBe(entry);
+  expect(await lookupWord('go')).toBe(entry);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 it('only de-duplicates exact normalized glosses', () => {

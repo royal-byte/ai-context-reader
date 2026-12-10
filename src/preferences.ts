@@ -9,6 +9,7 @@ export type ReaderPreferences = {
   shortcut: 'off' | 'alt-shift-e' | 'alt-shift-x';
   saveQueryHistory: boolean;
   saveReadingProgress: boolean;
+  highlightSavedWords: boolean;
   reviewNewPerDay: number;
   reviewDuePerDay: number;
   siteMode: 'all' | 'allowlist';
@@ -18,7 +19,7 @@ export type ReaderPreferences = {
 export const PREFERENCES_KEY = 'reader-preferences';
 export const DEFAULT_PREFERENCES: ReaderPreferences = {
   uiLanguage: 'zh-CN', explanationLanguage: 'zh-CN', trigger: 'quick', englishOnly: true, popupSize: 'medium',
-  shortcut: 'off', saveQueryHistory: false, saveReadingProgress: true,
+  shortcut: 'off', saveQueryHistory: false, saveReadingProgress: true, highlightSavedWords: true,
   reviewNewPerDay: 20, reviewDuePerDay: 100,
   siteMode: 'all', allowedSites: [], blockedSites: []
 };
@@ -58,7 +59,7 @@ export function normalizePreferences(value: unknown): ReaderPreferences {
     const choices: Record<typeof key, readonly string[]> = { uiLanguage: ['zh-CN', 'en'], explanationLanguage: ['zh-CN', 'en'], trigger: ['quick', 'confirm'], popupSize: ['compact', 'medium', 'large'], shortcut: ['off', 'alt-shift-e', 'alt-shift-x'], siteMode: ['all', 'allowlist'] };
     if (typeof input[key] === 'string' && choices[key].includes(input[key] as string)) Object.assign(result, { [key]: input[key] });
   }
-  for (const key of ['saveQueryHistory', 'saveReadingProgress', 'englishOnly'] as const) if (typeof input[key] === 'boolean') result[key] = input[key];
+  for (const key of ['saveQueryHistory', 'saveReadingProgress', 'englishOnly', 'highlightSavedWords'] as const) if (typeof input[key] === 'boolean') result[key] = input[key];
   for (const [key, max] of [['reviewNewPerDay', 200], ['reviewDuePerDay', 1000]] as const) {
     const value = input[key];
     if (typeof value === 'number' && Number.isFinite(value)) result[key] = Math.max(0, Math.min(max, Math.round(value)));

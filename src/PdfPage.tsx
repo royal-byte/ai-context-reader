@@ -79,6 +79,7 @@ export function PdfPage({ pdf, pageNumber, width, height, zoom, onError, onSelec
         }
         if (selectedAnchor) restorePdfSelection(host.current, selectedAnchor);
         ready.current = { pdf, pageNumber };
+        if (pageNumber < pdf.numPages) void pdf.getPage(pageNumber + 1).catch(() => undefined);
         host.current.dataset.renderState = 'ready';
         setLoading(false); setEmpty(!pageText); setRenderEpoch((value) => value + 1);
       }

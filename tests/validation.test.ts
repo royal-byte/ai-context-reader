@@ -23,6 +23,50 @@ describe('parseExplanation', () => {
     expect(parseExplanation(`Here is the JSON:\n\`\`\`json\n${body}\n\`\`\``).definition).toBe('x');
     expect(() => parseExplanation('not json')).toThrow('有效 JSON');
   });
+  it('preserves valid sentence X-ray spans', () => {
+    const result = parseExplanation(JSON.stringify({
+      ...base,
+      mode: 'sentence',
+      structure: ['主干：The strategy could undermine profitability'],
+      xray: [
+        { text: 'The strategy', role: 'core', label: '主语' },
+        { text: ' could undermine ', role: 'core', label: '谓语' },
+        { text: 'profitability', role: 'core' },
+        { text: ' because costs rose', role: 'clause', label: '原因从句' }
+      ]
+    }), 'sentence');
+    expect(result.xray).toEqual([
+      { text: 'The strategy', role: 'core', label: '主语' },
+      { text: ' could undermine ', role: 'core', label: '谓语' },
+      { text: 'profitability', role: 'core' },
+      { text: ' because costs rose', role: 'clause', label: '原因从句' }
+    ]);
+  });
+  it('safely ignores malformed X-ray spans and caps the list at 12', () => {
+    const valid = Array.from({ length: 15 }, (_, index) => ({ text: `span${index}`, role: 'modifier' }));
+    const result = parseExplanation(JSON.stringify({
+      ...base,
+      mode: 'sentence',
+      structure: ['主干'],
+      xray: [
+        { text: '', role: 'core' },
+        { text: '   ', role: 'core' },
+        { text: 'x'.repeat(201), role: 'core' },
+        { text: 'ok', role: 'bogus' },
+        { text: 'ok', role: 'core', label: 'x'.repeat(31) },
+        { text: 'ok', role: 'core', label: 42 },
+        'not-an-object',
+        null,
+        42,
+        ...valid
+      ]
+    }), 'sentence');
+    expect(result.xray).toHaveLength(12);
+    expect(result.xray?.[0]).toEqual({ text: 'span0', role: 'modifier' });
+    expect(result.xray?.every((span) => span.text.startsWith('span'))).toBe(true);
+    expect(parseExplanation(JSON.stringify({ ...base, xray: 'nope' }), 'word').xray).toBeUndefined();
+    expect(parseExplanation(JSON.stringify({ ...base }), 'word').xray).toBeUndefined();
+  });
   it('rejects oversized explanatory fields and tolerates optional examples', () => {
     expect(() => parseExplanation(JSON.stringify({ ...base, definition: 'x'.repeat(8_001) }))).toThrow('过长');
     expect(parseExplanation(JSON.stringify({ ...base, examples: undefined })).examples).toEqual([]);

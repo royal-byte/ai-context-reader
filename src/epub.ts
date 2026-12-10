@@ -6,6 +6,7 @@ export type EpubChapter = {
   href: string;
   html: string;
   pageText: string;
+  loaded?: boolean;
 };
 
 export type ParsedEpub = {
@@ -13,6 +14,7 @@ export type ParsedEpub = {
   author?: string;
   chapters: EpubChapter[];
   imageUrls: string[];
+  loadChapter: (index: number) => Promise<EpubChapter>;
 };
 
 const DANGEROUS = new Set(['SCRIPT', 'STYLE', 'LINK', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'VIDEO', 'AUDIO', 'SOURCE', 'TRACK', 'CANVAS', 'SVG', 'MATH']);
@@ -96,7 +98,8 @@ async function sanitizeChapter(raw: string, chapterPath: string, zip: JSZip, ima
     title: toc.get(key) || textOf(heading) || `Chapter ${index + 1}`,
     href: chapterPath,
     html: body.innerHTML,
-    pageText: text
+    pageText: text,
+    loaded: true
   } satisfies EpubChapter;
 }
 
@@ -110,7 +113,7 @@ function tocMapFromNav(nav: Document, base: string) {
   return map;
 }
 
-export async function parseEpub(data: ArrayBuffer): Promise<ParsedEpub> {
+export async function parseEpub(data: ArrayBuffer, initialChapter = 0): Promise<ParsedEpub> {
   const zip = await JSZip.loadAsync(data);
   const container = zip.file('META-INF/container.xml');
   if (!container) throw new Error('这不是有效的 EPUB：缺少 container.xml。 / Not a valid EPUB: container.xml is missing.');
@@ -151,20 +154,52 @@ export async function parseEpub(data: ArrayBuffer): Promise<ParsedEpub> {
       } catch { /* Optional TOC. */ }
     }
   }
+  const spineItems: { path: string }[] = [];
+  for (const id of spine) {
+    const item = manifest.get(id);
+    if (!item || !/xhtml|html/.test(item.mediaType)) continue;
+    if (!zip.file(item.path)) continue;
+    spineItems.push({ path: item.path });
+  }
+  if (!spineItems.length) throw new Error('EPUB 没有可阅读的章节。 / EPUB has no readable chapters.');
   const imageUrls: string[] = [];
   const imageCache = new Map<string, string>();
+  const chapters: EpubChapter[] = spineItems.map((item, index) => ({
+    id: `chapter-${index}`,
+    title: toc.get(normalizePath(item.path)) || `Chapter ${index + 1}`,
+    href: item.path,
+    html: '',
+    pageText: '',
+    loaded: false
+  }));
+  const pending = new Map<number, Promise<EpubChapter>>();
+  const loadChapter = (index: number): Promise<EpubChapter> => {
+    const entry = chapters[index];
+    if (!entry || !spineItems[index]) return Promise.reject(new Error('EPUB 章节索引超出范围。 / EPUB chapter index out of range.'));
+    if (entry.loaded) return Promise.resolve(entry);
+    const existing = pending.get(index);
+    if (existing) return existing;
+    const item = spineItems[index]!;
+    const file = zip.file(item.path)!;
+    const promise = (async () => {
+      try {
+        const loaded = await sanitizeChapter(await file.async('string'), item.path, zip, imageCache, imageUrls, toc, index);
+        chapters[index] = loaded;
+        return loaded;
+      } finally {
+        pending.delete(index);
+      }
+    })();
+    pending.set(index, promise);
+    return promise;
+  };
   try {
-    const chapters: EpubChapter[] = [];
-    for (const id of spine) {
-      const item = manifest.get(id);
-      if (!item || !/xhtml|html/.test(item.mediaType)) continue;
-      const file = zip.file(item.path);
-      if (!file) continue;
-      chapters.push(await sanitizeChapter(await file.async('string'), item.path, zip, imageCache, imageUrls, toc, chapters.length));
-    }
-    if (!chapters.length) throw new Error('EPUB 没有可阅读的章节。 / EPUB has no readable chapters.');
+    const startIndex = Number.isFinite(initialChapter)
+      ? Math.max(0, Math.min(spineItems.length - 1, Math.trunc(initialChapter)))
+      : 0;
+    await loadChapter(startIndex);
     const { title, author } = metadata(opf);
-    return { title: title || 'EPUB', author: author || undefined, chapters, imageUrls };
+    return { title: title || 'EPUB', author: author || undefined, chapters, imageUrls, loadChapter };
   } catch (error) {
     for (const url of imageUrls) URL.revokeObjectURL(url);
     throw error;

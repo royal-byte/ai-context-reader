@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { DocumentFile, ExplanationCache, ReaderItem, ReadingDocument, QueryHistory } from './types';
-import { collectionKind, contextKey, favoriteKey, reviewKey, savedLanguage, formatPartOfSpeech, type FavoriteInput } from './library';
+import { collectionKind, contextKey, favoriteKey, itemTerm, reviewKey, savedLanguage, formatPartOfSpeech, type FavoriteInput, type FavoriteState } from './library';
 import { planRestore } from './backup';
 import { scheduleReview, type ReviewRating, type ReviewSnapshot } from './srs';
 
@@ -48,24 +48,32 @@ readerDb.version(6).stores({
 export async function recordQuery(query: QueryHistory) {
   await readerDb.transaction('rw', readerDb.queries, async () => {
     await readerDb.queries.add(query);
-    const old = await readerDb.queries.orderBy('id').reverse().offset(200).primaryKeys();
-    if (old.length) await readerDb.queries.bulkDelete(old);
+    const count = await readerDb.queries.count();
+    if (count > 200) {
+      const old = await readerDb.queries.orderBy('id').reverse().offset(200).primaryKeys();
+      if (old.length) await readerDb.queries.bulkDelete(old);
+    }
   });
 }
 
-export async function getFavoriteState(item: FavoriteInput) {
+/** One termKey query computing both the favorite state and any saved note. */
+export async function getFavoriteStatus(item: FavoriteInput): Promise<{ state: FavoriteState; note?: string }> {
   const term = reviewKey(item);
   const context = contextKey(item);
   const sameTerm = await readerDb.items.where('termKey').equals(term).toArray();
-  if (sameTerm.some((saved) => favoriteKey(saved) === favoriteKey(item))) return 'duplicate' as const;
-  return sameTerm.some((saved) => contextKey(saved) !== context) ? 'context' as const : 'new' as const;
+  const state: FavoriteState = sameTerm.some((saved) => favoriteKey(saved) === favoriteKey(item))
+    ? 'duplicate'
+    : sameTerm.some((saved) => contextKey(saved) !== context) ? 'context' : 'new';
+  const note = sameTerm.find((saved) => favoriteKey(saved) === favoriteKey(item) && contextKey(saved) === context)?.note;
+  return { state, note };
+}
+
+export async function getFavoriteState(item: FavoriteInput) {
+  return (await getFavoriteStatus(item)).state;
 }
 
 export async function getFavoriteNote(item: FavoriteInput) {
-  const term = reviewKey(item);
-  const context = contextKey(item);
-  const sameTerm = await readerDb.items.where('termKey').equals(term).toArray();
-  return sameTerm.find((saved) => favoriteKey(saved) === favoriteKey(item) && contextKey(saved) === context)?.note;
+  return (await getFavoriteStatus(item)).note;
 }
 
 function savedRecord(item: ReaderItem, existing?: ReaderItem, restore = false): ReaderItem {
@@ -140,6 +148,64 @@ export async function reviewTerm(termKey: string, rating: ReviewRating, now = Da
       if (record.id !== undefined) await readerDb.items.update(record.id, schedule);
     }
     return schedule;
+  });
+}
+
+export type VocabHighlightEntry = {
+  termKey: string;
+  word: string;
+  forms: string[];
+  translation: string;
+  definition?: string;
+  partOfSpeech?: string;
+  phonetic?: string;
+  note?: string;
+  sourceSentence?: string;
+  status: 'new' | 'reviewing';
+};
+
+/**
+ * Compact index of unmastered vocabulary for in-page highlighting. Entries are
+ * grouped by review term; display fields come from the most recently
+ * saved/reviewed context while `forms` collects every saved surface form.
+ */
+export async function getActiveVocabularyIndex(): Promise<VocabHighlightEntry[]> {
+  const items = await readerDb.items.toArray();
+  const groups = new Map<string, { preferred: ReaderItem; recency: number; forms: Set<string> }>();
+  for (const item of items) {
+    if (collectionKind(item) !== 'vocabulary' || item.status === 'mastered') continue;
+    const termKey = reviewKey(item);
+    const recency = Math.max(item.lastReviewedAt ?? 0, item.createdAt ?? 0);
+    let group = groups.get(termKey);
+    if (!group) {
+      group = { preferred: item, recency, forms: new Set<string>() };
+      groups.set(termKey, group);
+    }
+    for (const form of [item.selectedText, item.lemma]) {
+      const normalized = form?.trim().toLowerCase();
+      if (normalized) group.forms.add(normalized);
+    }
+    if (recency >= group.recency) {
+      group.preferred = item;
+      group.recency = recency;
+    }
+  }
+  return [...groups.entries()].map(([termKey, group]) => {
+    const item = group.preferred;
+    const forms = [...group.forms];
+    const word = itemTerm(item).trim() || item.selectedText.trim() || forms[0] || '';
+    return {
+      termKey,
+      word,
+      forms,
+      translation: item.translation ?? '',
+      ...(item.definition ? { definition: item.definition } : {}),
+      ...(item.partOfSpeech ? { partOfSpeech: item.partOfSpeech } : {}),
+      ...(item.phonetic ? { phonetic: item.phonetic } : {}),
+      ...(item.note ? { note: item.note } : {}),
+      ...(item.sourceSentence ? { sourceSentence: item.sourceSentence } : {}),
+      status: item.status === 'reviewing' ? 'reviewing' as const : 'new' as const
+    };
   });
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { readerDb, saveItem, getFavoriteState, getFavoriteNote, recordQuery, restoreItems, deleteFavoriteContext, deleteFavoriteTerm, clearQueryHistory, deleteReadingDocument, reviewTerm, restoreReview } from '../src/db';
+import { readerDb, saveItem, getFavoriteState, getFavoriteNote, getFavoriteStatus, recordQuery, restoreItems, deleteFavoriteContext, deleteFavoriteTerm, clearQueryHistory, deleteReadingDocument, reviewTerm, restoreReview } from '../src/db';
 import { favoriteKey } from '../src/library';
 import type { ReviewSnapshot } from '../src/srs';
 import type { ReaderItem } from '../src/types';
@@ -36,6 +36,12 @@ it('reads a note attached to an existing context', async () => {
   expect(await getFavoriteNote(existing)).toBe('My example: This could undermine trust.');
 });
 
+it('returns favorite state and note together from getFavoriteStatus', async () => {
+  mockItems([{ ...existing, note: 'My example: This could undermine trust.' }]);
+  expect(await getFavoriteStatus(existing)).toEqual({ state: 'duplicate', note: 'My example: This could undermine trust.' });
+  expect(await getFavoriteStatus({ ...existing, context: 'Another sentence entirely.' })).toMatchObject({ state: 'context' });
+});
+
 it('restores a prior review snapshot and clears first-review fields', async () => {
   const reviewed = { ...existing, dueAt: 99, intervalDays: 10, ease: 2.7, reviewCount: 3, lapseCount: 1, lastReviewedAt: 50, status: 'mastered' as const };
   mockItems([reviewed]);
@@ -68,6 +74,7 @@ it('uses separate page numbers when deduplicating PDF contexts', async () => {
 it('caps optional query history at 200 entries inside one transaction', async () => {
   const query = { text: 'word', sourceUrl: 'https://example.com', sourceTitle: 'Title', createdAt: 1 };
   const add = vi.spyOn(readerDb.queries, 'add').mockResolvedValue(201);
+  vi.spyOn(readerDb.queries, 'count').mockResolvedValue(201);
   const offset = vi.fn(() => ({ primaryKeys: async () => [1] }));
   vi.spyOn(readerDb.queries, 'orderBy').mockReturnValue({ reverse: () => ({ offset }) } as never);
   const remove = vi.spyOn(readerDb.queries, 'bulkDelete').mockResolvedValue();
@@ -76,6 +83,16 @@ it('caps optional query history at 200 entries inside one transaction', async ()
   expect(add).toHaveBeenCalledWith(query);
   expect(offset).toHaveBeenCalledWith(200);
   expect(remove).toHaveBeenCalledWith([1]);
+});
+
+it('skips the query-history prune scan when at or below the cap', async () => {
+  const query = { text: 'word', sourceUrl: 'https://example.com', sourceTitle: 'Title', createdAt: 1 };
+  vi.spyOn(readerDb.queries, 'add').mockResolvedValue(3);
+  vi.spyOn(readerDb.queries, 'count').mockResolvedValue(200);
+  const orderBy = vi.spyOn(readerDb.queries, 'orderBy').mockReturnValue({ reverse: () => ({ offset: () => ({ primaryKeys: async () => [1] }) }) } as never);
+  vi.spyOn(readerDb, 'transaction').mockImplementation((async (...args: unknown[]) => (args.at(-1) as () => Promise<unknown>)()) as never);
+  await recordQuery(query);
+  expect(orderBy).not.toHaveBeenCalled();
 });
 
 it('restores in a single bulk transaction, preserves original timestamps, and skips duplicates without overwriting', async () => {

@@ -35,6 +35,8 @@ export type ContextPacket = {
   sourceKind: ContextKind;
 };
 
+export type XraySpan = { text: string; role: 'core' | 'clause' | 'modifier' | 'connector'; label?: string };
+
 export type Explanation = {
   explanationLanguage?: SavedLanguage;
   relation?: MeaningRelation;
@@ -56,6 +58,7 @@ export type Explanation = {
   structure?: string[];
   keyPoints?: string[];
   sentenceTranslation?: string;
+  xray?: XraySpan[];
 };
 
 export type ReaderItem = Explanation & {

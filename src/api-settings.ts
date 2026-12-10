@@ -7,6 +7,8 @@ export const API_PRESETS = {
   openrouter: { label: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: 'openai/gpt-4o-mini' },
   minimax: { label: 'MiniMax（国内）', endpoint: 'https://api.minimax.cn/v1', model: 'MiniMax-M3' },
   minimaxIntl: { label: 'MiniMax（国际）', endpoint: 'https://api.minimax.io/v1', model: 'MiniMax-M3' },
+  opencodeGo: { label: 'OpenCode Go', endpoint: 'https://opencode.ai/inference/go/openai/v1', model: 'deepseek-v4.1-flash' },
+  opencode: { label: 'OpenCode（按量）', endpoint: 'https://opencode.ai/inference/openai/v1', model: 'deepseek-v4.1-flash' },
   custom: { label: '自定义兼容接口', endpoint: '', model: '' }
 };
 export type ApiProvider = keyof typeof API_PRESETS;
@@ -27,7 +29,9 @@ export function normalizeApiSettings(value: unknown): ApiSettings {
 
 export function providerForEndpoint(endpoint: string): ApiProvider {
   try {
-    const hostname = new URL(endpoint).hostname;
+    const url = new URL(endpoint);
+    const hostname = url.hostname;
+    if (hostname === 'opencode.ai') return /\/go(\/|$)/i.test(url.pathname) ? 'opencodeGo' : 'opencode';
     if (hostname === 'api.openai.com') return 'openai';
     if (hostname === 'open.bigmodel.cn') return 'glm';
     if (hostname === 'api.deepseek.com') return 'deepseek';

@@ -32,7 +32,33 @@ export function selectionDictionary(entry: DictionaryEntry | undefined, text: st
   return { ...entry, phonetic: '', partOfSpeech: result.partOfSpeech, senses: senses.map(withoutPronunciation), englishSenses: englishSenses.map(withoutPronunciation), translation: senses.map((sense) => sense.definition).join('；'), definitionEn: englishSenses.map((sense) => sense.definition).join('; ') };
 }
 
-let entries: Promise<Map<string, DictionaryEntry>> | undefined;
+/** Raw ECDICT row: [word, phonetic, translation, partOfSpeech, definitionEn]. */
+export type RawDictionaryRow = string[];
+
+let entries: Promise<Map<string, RawDictionaryRow>> | undefined;
+const parsedEntries = new Map<string, DictionaryEntry>();
+
+/** Clear both the raw-row map and the parsed-entry cache (used by tests). */
+export function resetDictionaryCacheForTest() {
+  entries = undefined;
+  parsedEntries.clear();
+}
+
+function parseRawEntry(word: string, row: RawDictionaryRow): DictionaryEntry {
+  const [rawWord, phonetic, translation, partOfSpeech, definitionEn] = row;
+  const entryWord = rawWord || word;
+  const normalizedPart = partOfSpeech || undefined;
+  const senses = withPhonetics(entryWord, parseDictionarySenses(translation ?? '', normalizedPart));
+  return {
+    word: entryWord,
+    phonetic: phonetic ?? '',
+    translation: translation ?? '',
+    partOfSpeech: normalizedPart,
+    senses,
+    definitionEn: definitionEn || undefined,
+    englishSenses: definitionEn ? withPhonetics(entryWord, parseDictionarySenses(definitionEn, normalizedPart).map((sense) => ({ ...sense, definitionEn: sense.definition }))) : []
+  };
+}
 
 const POS_PREFIX = /^(n|v|vt|vi|adj|adv|pron|prep|conj|art|num|aux|int|interj|a|ad)\.\s*/i;
 const POS_NORMALIZE: Record<string, string> = {
@@ -176,24 +202,30 @@ export function loadDictionary() {
       if (!response.ok) throw new Error('Dictionary unavailable.');
       return response.json() as Promise<string[][]>;
     })
-    .then((rows) => new Map(rows.map(([word, phonetic, translation, partOfSpeech, definitionEn]) => {
-      const normalizedPart = partOfSpeech || undefined;
-      const senses = withPhonetics(word!, parseDictionarySenses(translation ?? '', normalizedPart));
-      return [word!, {
-        word: word!, phonetic: phonetic ?? '', translation: translation ?? '', partOfSpeech: normalizedPart, senses,
-        definitionEn: definitionEn || undefined,
-        englishSenses: definitionEn ? withPhonetics(word!, parseDictionarySenses(definitionEn, normalizedPart).map((sense) => ({ ...sense, definitionEn: sense.definition }))) : []
-      }];
-    })))
-    .catch((error) => { entries = undefined; throw error; });
+    // Store raw rows only: zero regex/object allocations on load. Parsing a
+    // single word is deferred to lookupWord(). `.has(word)` keeps working for
+    // callers such as PdfPage that only need membership checks.
+    .then((rows) => new Map<string, RawDictionaryRow>(rows.map((row) => [row[0]!, row])))
+    .catch((error) => { entries = undefined; parsedEntries.clear(); throw error; });
   return entries;
 }
 
 export async function lookupWord(value: string) {
+  const candidates = dictionaryCandidates(value);
+  for (const candidate of candidates) {
+    const cached = parsedEntries.get(candidate);
+    if (cached) return cached;
+  }
   const dictionary = await loadDictionary();
-  for (const candidate of dictionaryCandidates(value)) {
-    const entry = dictionary.get(candidate);
-    if (entry) return entry;
+  for (const candidate of candidates) {
+    const cached = parsedEntries.get(candidate);
+    if (cached) return cached;
+    const row = dictionary.get(candidate);
+    if (row) {
+      const entry = parseRawEntry(candidate, row);
+      parsedEntries.set(candidate, entry);
+      return entry;
+    }
   }
   return undefined;
 }
