@@ -6,11 +6,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/manifest-v3-315a46.svg)](https://developer.chrome.com/docs/extensions/develop/migrate)
 
-**一个开源的、本地优先的 Chrome / Edge 英文阅读上下文助手。**
+**一句话介绍：不打断英文阅读流的本地优先 AI 语境阅读器——流式秒出语境义、全网活词本 0ms 悬停复习、长难句语法 X 光与卡片内问 AI，自带 Key、零后端、无追踪。**
 
-在网页、PDF 或 EPUB 中选中单词、短语、句子或段落，AI Context Reader 会解释它**在当前语境中的意思**，并把标准词典义和语境义分开显示。你可以保存、写笔记，并用间隔复习回顾读过的内容。
+在任意网页、本地 PDF 或 EPUB 中选中单词、短语、句子或段落，AI Context Reader 会流式解释它**在当前语境中的意思**，把标准词典义与语境义清晰分开；还能在全网英文页面用零 DOM 改写的方式微高亮你的未掌握生词、对长难句做 **语法 X 光** 骨架透视、在卡片内一键追问英文近义词与日常例句，并结合笔记与 SM-2 间隔复习沉淀长期记忆。
 
-无需账号、无后端、无遥测。使用自己的 API Key，或先用离线演示模式体验界面。
+无需账号、无后端、无遥测。自带 API Key 直连（内置 OpenAI、DeepSeek、OpenCode Go/按量、GLM、OpenRouter、MiniMax 与自定义兼容接口），也支持免 Key 离线演示模式。
 
 [功能](#功能) · [安装](#安装) · [隐私](#隐私) · [架构](ARCHITECTURE.md) · [参与贡献](CONTRIBUTING.md) · [许可证](#许可证)
 
@@ -34,23 +34,14 @@
 
 ## 功能
 
-### 0.9.3 更新
+### 核心亮点
 
-- 解释卡片保留所选词形，原形或派生关系作为辅助信息展示。
-- 优先采用当前语境的词性和所选词形的发音，避免直接套用原形词典；形容词、名词的独立词条予以保留。
-
-### 已包含的 0.9.2 更新
-
-- 改善 PDF 双栏阅读顺序，根据词典还原跨行断词，并在明确跨页时补全上下文。
-- 缩放后保留阅读位置和选区；从收藏回到 PDF 时高亮原句和单词。
-- 解释栏打开后仍可用快捷键翻页，输入框保留正常键盘操作。
-- 完整版本记录及本版包含的 0.9.0 更新见 [更新日志](CHANGELOG.md)。
-
-- 卡片内切换中／EN；英文模式使用离线英英释义、语境义和简明英文改写。
-- 中英文卡片共用词义衔接与固定表达识别，支持“只解释单词”。
-- 同一词条保存不同语言版本，共享复习计划；收藏详情支持切换和对照。
-- 阅读卡不显示原句和来源，收藏详情保留；来源数据继续进入备份和导出。
-- 数据库升级到 v6，保留旧收藏和复习进度，未记录的历史语言标为“旧版 · 语言未确认”。升级前请备份，0.8.x 无法直接打开升级后的数据库。
+- **真·流式响应（SSE Streaming）**：通过后台持久端口增量解析并实时推流，约 300–400ms 开始逐字展示语境义与翻译，彻底告别转圈等待；关闭卡片自动中断请求，遇到非流式接口自动无缝降级。
+- **全网活词本（零 DOM 改写微高亮 + 0ms 悬停复习）**：基于 Chrome 原生 **CSS Custom Highlight API**，不改动宿主网页 DOM、不引发排版抖动、不影响复制与选区，自动用淡色微下划线标出词库中尚未掌握（`新词` / `复习中`）的词及常见变形；鼠标悬停 **0ms 本机直出**上次保存的语境义、笔记与原句，点 **「我认出了 ✓」** 直接记入 SM-2 间隔复习（可在设置中一键开关）。
+- **长难句语法 X 光（Sentence X-Ray）**：划选英文长句时可视化标注主谓宾主干（`core`）、连接词与从句/修饰语，支持一键切换 **「只看主干 ↔ 完整骨架」**，一眼看穿长难句结构。
+- **卡片内 1 秒问 AI**：内置面向英语学习者的快捷芯片（**英文近义词**、**英文日常例句**、**大白话讲一遍**、**理清指代逻辑**）与单行流式提问框，严格锚定所选原词本身，问完即走。
+- **极致性能架构**：20,000 词本地 ECDICT 改为懒解析（冷启动提速 ~30×）、后台内存 LRU 缓存、单次索引收藏查询、EPUB 按章懒加载与下一章预热、PDF 下一页空闲预热。
+- **词形保真与中英双语卡片**：保留选中词形与语境音标，支持卡片内一键切换 `中 / EN` 解释、固定表达识别、PDF 双栏阅读顺序重建与收藏锚点回跳高亮。完整历史变更见 [更新日志](CHANGELOG.md)。
 
 ### 结合上下文的解释
 
@@ -164,17 +155,19 @@ npm run dev
 
 打开工作台 → **设置** → **AI 模型与接口**。
 
-| 服务商          | 默认地址                               | 默认模型             |
-| --------------- | -------------------------------------- | -------------------- |
-| OpenAI          | `https://api.openai.com/v1`            | `gpt-4o-mini`        |
-| DeepSeek        | `https://api.deepseek.com`             | `deepseek-flash`     |
-| GLM（智谱）     | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7`            |
-| OpenRouter      | `https://openrouter.ai/api/v1`         | `openai/gpt-4o-mini` |
-| MiniMax（国内） | `https://api.minimax.cn/v1`            | `MiniMax-M3`         |
-| MiniMax（国际） | `https://api.minimax.io/v1`            | `MiniMax-M3`         |
-| 自定义          | 你的兼容接口                           | 你的模型             |
+| 服务商          | 默认地址                                      | 默认模型             |
+| --------------- | --------------------------------------------- | -------------------- |
+| OpenAI          | `https://api.openai.com/v1`                   | `gpt-4o-mini`        |
+| DeepSeek        | `https://api.deepseek.com`                    | `deepseek-flash`     |
+| GLM（智谱）     | `https://open.bigmodel.cn/api/paas/v4`        | `glm-4.7`            |
+| OpenRouter      | `https://openrouter.ai/api/v1`                | `openai/gpt-4o-mini` |
+| MiniMax（国内） | `https://api.minimax.cn/v1`                   | `MiniMax-M3`         |
+| MiniMax（国际） | `https://api.minimax.io/v1`                   | `MiniMax-M3`         |
+| OpenCode Go     | `https://opencode.ai/inference/go/openai/v1`  | `deepseek-v4.1-flash`|
+| OpenCode（按量）| `https://opencode.ai/inference/openai/v1`     | `deepseek-v4.1-flash`|
+| 自定义          | 你的兼容接口                                  | 你的模型             |
 
-自定义接口可以使用 HTTPS；在设置中显式允许后，也可以使用 localhost / 私有局域网的 HTTP 地址。也支持填写完整的 `/chat/completions` 地址。
+OpenCode 预设会自动附带稳定的 `x-opencode-session` 请求头。自定义接口可以使用 HTTPS；在设置中显式允许后，也可以使用 localhost / 私有局域网的 HTTP 地址。也支持填写完整的 `/chat/completions` 地址。
 
 扩展会要求 JSON 输出并校验字段。密钥错误、余额不足、权限不足、模型不存在、限流等错误会分别提示。
 

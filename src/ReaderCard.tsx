@@ -379,8 +379,8 @@ export function ReaderCard({ selection, close, anchor, onSaved, onResult, onStat
       </>}
       {readyResult && modelAvailable && <section className="acr-followup" aria-label={t('问 AI', 'Ask AI')}>
         <div className="acr-followup-chips">{(shortSelection ? [
-          { label: t('英文近义词', 'English synonyms'), prompt: t('列出 2-3 个常见英文近义词，用简短中文说明它们和这个词在语气或场景上的细微差别。', 'List 2-3 common English synonyms and briefly explain the nuance compared with this word.') },
-          { label: t('英文日常例句', 'English examples'), prompt: t('给出 2 个地道简短的英文日常例句，并附简洁中文翻译。', 'Give 2 natural, everyday English example sentences showing how this is used.') }
+          { label: t('英文近义词', 'English synonyms'), prompt: t(`列出 2-3 个和 "${headword}" 意思相近的常见英文近义词，用简短中文说明它们与 "${headword}" 在语气或场景上的细微差别。`, `List 2-3 common English synonyms for "${headword}" and briefly explain the nuance compared with "${headword}".`) },
+          { label: t('英文日常例句', 'English examples'), prompt: t(`用 "${headword}" 造 2 个地道简短的英文日常例句（每句必须直接用到 "${headword}" 本身），并附简洁中文翻译。`, `Give 2 natural, everyday English example sentences that directly use "${headword}".`) }
         ] : [
           { label: t('大白话讲一遍', 'In simpler words'), prompt: t('用最直白的大白话重新解释这段内容的核心意思。', 'Explain the core meaning in simpler everyday English.') },
           { label: t('理清指代逻辑', 'Clarify logic'), prompt: t('说明这里的代词（如 it/this/which）指代什么，以及前后逻辑关系。', 'Clarify what pronouns refer to here and how the ideas connect logically.') }

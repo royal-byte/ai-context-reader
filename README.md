@@ -4,15 +4,15 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Manifest V3](https://img.shields.io/badge/manifest-v3-315a46.svg)](https://developer.chrome.com/docs/extensions/develop/migrate)
 
-**An open-source, local-first context reader for English reading in Chrome and Edge.**
+**Read real English in Chrome and Edge without breaking flow — streaming contextual meanings, zero-DOM living vocabulary highlights, Sentence X-Ray, and 1-click AI follow-ups, 100% local-first & BYOK.**
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-Select a word, phrase, sentence, or paragraph on a web page, PDF, or EPUB. AI Context Reader explains what it means **in that context**, keeps the standard dictionary definition separate, and lets you save, annotate, and review what you read.
+Select a word, phrase, sentence, or paragraph on any web page, local PDF, or EPUB. AI Context Reader streams what it means **in that exact context**, keeps the standard dictionary definition separate, highlights your unmastered vocabulary across the web with zero DOM mutation, breaks down complex sentences with **Sentence X-Ray**, and lets you ask quick English follow-ups, annotate, and review with SM-2 spaced repetition.
 
-No account, no backend, no telemetry. Bring your own API key, or use the offline demo mode to try the interface.
+No account, no backend, no telemetry. Bring your own API key (including OpenAI, DeepSeek, OpenCode Go/Console, GLM, OpenRouter, MiniMax, or any compatible endpoint), or use the offline demo mode to try the interface.
 
-> 中文简介：本地优先的开源英文阅读助手。在网页、PDF 或 EPUB 中划词，结合上下文解释词义；标准释义优先来自本地词典，另可做笔记、收藏和间隔复习。无需注册，密钥只保存在本机。
+> **一句话介绍**：不打断英文阅读流的本地优先 AI 语境阅读器——流式秒出语境义、全网活词本 0ms 悬停复习、长难句语法 X 光与卡片内问 AI，自带 Key、零后端、无追踪。
 
 [Features](#features) · [Install](#install) · [Privacy](#privacy) · [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [License](#license)
 
@@ -36,23 +36,14 @@ The result is a compact card, not a full dictionary page.
 
 ## Features
 
-### What's new in 0.9.3
+### Flagship capabilities
 
-- Reading cards retain the selected word form, with a different lemma or derivational base shown as secondary text.
-- Contextual word class and selected-form pronunciation take priority over stemmed dictionary fallbacks; lexical adjectives and nouns keep their own headwords.
-
-### Included from 0.9.2
-
-- Improve PDF column reading order, dictionary-confirmed line-break word joining, and adjacent-page context completion.
-- Preserve reading position and selection after zoom; highlight saved sentences and words when returning to a PDF source.
-- Keep page navigation keys working while explanations are open; editable fields retain normal keyboard behavior.
-- See the [changelog](CHANGELOG.md) for version details and included 0.9.0 updates.
-
-- Switch Chinese/English explanations on each card. English uses offline English definitions, contextual meanings and plain-English paraphrases.
-- Meaning bridges and fixed-expression detection work in both languages, with a word-only override.
-- Save language variants under one library entry and one review schedule; compare saved versions in expanded detail.
-- Reading cards omit source text and provenance; saved-context detail retains them. Source data remains in backups and exports.
-- Database v6 preserves old records and marks unrecorded historical languages as unconfirmed. Back up before upgrading; v0.8.x cannot open the upgraded database.
+- **Real-time SSE streaming**: Responses stream incrementally over a dedicated background port so contextual meanings and translations appear within ~300–400 ms instead of waiting for a full JSON payload; closing the card aborts the request immediately, and non-streaming servers fall back seamlessly.
+- **Living Vocabulary (web highlights + 0 ms hover review)**: Uses Chrome's native **CSS Custom Highlight API** (zero DOM mutation, zero layout reflow, safe with copy/paste and selections) to subtly underline unmastered words (`new` / `reviewing`) across web pages. Hover for an instant 0 ms local card with your saved meaning, note, and original sentence, and click **I knew it ✓** to record an in-wild SM-2 review.
+- **Sentence X-Ray**: Long or complex sentence selections visualize the **core** subject-verb-object backbone alongside connectors, clauses, and modifiers, with a one-click **Core only / Full** toggle.
+- **1-click Ask AI inside the card**: Quick learner-focused chips (**English synonyms**, **English examples**, **In simpler words**, **Clarify logic**) plus a single-line streaming input, strictly anchored to the selected word or passage.
+- **Fast local-first engine**: Lazy-parsed 20,000-word ECDICT dictionary (~30× faster cold start), in-memory LRU cache, single-query favorite lookup, lazy per-chapter EPUB loading, and PDF next-page prefetch.
+- **Selected-form fidelity & bilingual cards**: Keeps the exact selected word form and contextual pronunciation, supports switching `zh-CN` / `en` explanations on each card, detects fixed expressions, and preserves PDF column reading order and quote-anchor source return. See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ### Context-aware explanations
 
@@ -166,17 +157,19 @@ npm run dev
 
 Open the workspace → **Settings** → **AI model and API**.
 
-| Provider                | Default endpoint                       | Default model        |
-| ----------------------- | -------------------------------------- | -------------------- |
-| OpenAI                  | `https://api.openai.com/v1`            | `gpt-4o-mini`        |
-| DeepSeek                | `https://api.deepseek.com`             | `deepseek-flash`     |
-| GLM (Zhipu)             | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7`            |
-| OpenRouter              | `https://openrouter.ai/api/v1`         | `openai/gpt-4o-mini` |
-| MiniMax (China)         | `https://api.minimax.cn/v1`            | `MiniMax-M3`         |
-| MiniMax (International) | `https://api.minimax.io/v1`            | `MiniMax-M3`         |
-| Custom                  | Your compatible endpoint               | Your model           |
+| Provider                | Default endpoint                              | Default model        |
+| ----------------------- | --------------------------------------------- | -------------------- |
+| OpenAI                  | `https://api.openai.com/v1`                   | `gpt-4o-mini`        |
+| DeepSeek                | `https://api.deepseek.com`                    | `deepseek-flash`     |
+| GLM (Zhipu)             | `https://open.bigmodel.cn/api/paas/v4`        | `glm-4.7`            |
+| OpenRouter              | `https://openrouter.ai/api/v1`                | `openai/gpt-4o-mini` |
+| MiniMax (China)         | `https://api.minimax.cn/v1`                   | `MiniMax-M3`         |
+| MiniMax (International) | `https://api.minimax.io/v1`                   | `MiniMax-M3`         |
+| OpenCode Go             | `https://opencode.ai/inference/go/openai/v1`  | `deepseek-v4.1-flash`|
+| OpenCode (Pay-as-you-go)| `https://opencode.ai/inference/openai/v1`     | `deepseek-v4.1-flash`|
+| Custom                  | Your compatible endpoint                      | Your model           |
 
-Custom endpoints may use HTTPS, or HTTP on localhost/private LAN addresses when explicitly enabled. A full `/chat/completions` URL is also accepted.
+OpenCode presets automatically attach a stable `x-opencode-session` header. Custom endpoints may use HTTPS, or HTTP on localhost/private LAN addresses when explicitly enabled. A full `/chat/completions` URL is also accepted.
 
 The extension requests JSON output and validates the response fields. Provider errors such as invalid key, insufficient balance, missing permission, unknown model, and rate limiting are surfaced separately.
 
