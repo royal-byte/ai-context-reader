@@ -40,7 +40,7 @@ The result is a compact card, not a full dictionary page.
 
 - **Real-time SSE streaming**: Responses stream incrementally over a dedicated background port so contextual meanings and translations appear within ~300–400 ms instead of waiting for a full JSON payload; closing the card aborts the request immediately, and non-streaming servers fall back seamlessly.
 - **Living Vocabulary (web highlights + 0 ms hover review)**: Uses Chrome's native **CSS Custom Highlight API** (zero DOM mutation, zero layout reflow, safe with copy/paste and selections) to subtly underline unmastered words (`new` / `reviewing`) across web pages. Hover for an instant 0 ms local card with your saved meaning, note, and original sentence, and click **I knew it ✓** to record an in-wild SM-2 review.
-- **1-click Ask AI inside the card**: Quick learner-focused chips (**English synonyms**, **English examples**) for words and phrases, plus a single-line streaming input for any selection, strictly anchored to the selected text.
+- **1-click Ask AI inside the card**: Quick learner-focused chips (**English synonyms**, **Common collocations**) for words and phrases, plus a single-line streaming input for any selection, strictly anchored to the selected text.
 - **Fast local-first engine**: Lazy-parsed 20,000-word ECDICT dictionary (~30× faster cold start), in-memory LRU cache, single-query favorite lookup, lazy per-chapter EPUB loading, and PDF next-page prefetch.
 - **Selected-form fidelity & bilingual cards**: Keeps the exact selected word form and contextual pronunciation, supports switching `zh-CN` / `en` explanations on each card, detects fixed expressions, and preserves PDF column reading order and quote-anchor source return. See [CHANGELOG.md](CHANGELOG.md) for release history.
 
